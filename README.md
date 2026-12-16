@@ -1,0 +1,179 @@
+# Clinical-OS
+
+**An AI-Native Clinical Operating System — built in pure Rust around an immutable Git clinical ledger (`gix`), a deterministic three-light verification gate, and a human confirm-and-record boundary.**
+
+[![License: AGPL-3.0-only](https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg)](LICENSE)
+[![Version](https://img.shields.io/badge/release-v0.4.0-brightgreen.svg)](Cargo.toml)
+[![Rust](https://img.shields.io/badge/Rust-2021%20Single%20Binary-orange.svg)](Cargo.toml)
+
+[简体中文](README.zh-CN.md) · [First Principles (`AGENTS.md`)](AGENTS.md) · [Architectural Invariants (`INVARIANTS.md`)](INVARIANTS.md) · [Contributing & Dual Licensing](CONTRIBUTING.md)
+
+> [!IMPORTANT]
+> **Medical & Research Disclaimer**
+> Clinical-OS is an **open-source research and clinical-workflow exploration runtime**. It is **NOT** a registered medical device, does **NOT** provide autonomous medical diagnosis or prescribing, and does **NOT** implement legally binding electronic signatures. All clinical decisions and legal accountability remain exclusively with licensed clinicians. The built-in **Confirm · Record** gate records local human review and posting provenance only.
+
+---
+
+## Why Clinical-OS?
+
+Most "medical AI" products fail structurally for one of two opposite reasons:
+
+1. **Legacy HIS / EMR bolt-ons** try to cage frontier reasoning models inside rigid forms, keyword routers, and waterfall rules built for low-bandwidth human clerks — *ceiling code* that degrades every time foundation models improve.
+2. **Bare chatbots and naive RAG** hand clinical truth directly to probabilistic text streams — models overwrite history silently, fabricate guideline quotes, forget contraindications across long follow-ups, and leave no deterministic audit trail.
+
+**Clinical-OS** starts from first principles ([`AGENTS.md`](AGENTS.md)): **treat foundation-model reasoning as the primary cognitive engine, strip away static workflow locks, and enforce clinical truth strictly through type-level authority boundaries and deterministic verification.**
+
+---
+
+## Three Non-Negotiable Architectural Invariants
+
+```mermaid
+flowchart LR
+    U["Clinician (Physical Sensing & Authority)"] --> REPL["Native CLI / Pure HTTP+SSE API"]
+    REPL --> AG["AI Agent Loop (BTreeMap Tools + Prompt Cache)"]
+    SRC["Read-Only External Sources (Live sha256)"] -. "search / read / verify_quote" .-> AG
+    PLG["Specialty Plugins (.claude-plugin / SKILL.md / sources)"] -. "Progressive Disclosure" .-> AG
+    AG -- "BranchHandle (Type-Level: Cannot Write main)" --> WB["Working Branch (100% Open, Template-Free)"]
+    WB --> GATE{"Deterministic Three-Light Gate (Live Disk Re-Check)"}
+    GATE -- "RED: FAIL (HTTP 422 Hard Block)" --> WB
+    GATE -- "YELLOW: UNVERIFIED (HTTP 428 Ack Required) / Pure Note" --> MG["MainGate (Human Confirm · Record)"]
+    GATE -- "GREEN: PASS (Verbatim Quote / Exact Math)" --> MG
+    MG -- "Dual-Parent Commit + gix CAS Lock + refs/notes" --> MAIN["Immutable main Ledger (visit / estimate-change / correction)"]
+```
+
+### 1. Models Never Write Clinical Truth (`BranchHandle` vs `MainGate`)
+- **Type-level authority separation**: Every case is a standard Git repository driven natively in-process by pure-Rust [`gix`](https://github.com/GitoxideLabs/gitoxide) (zero network features, zero external `git` CLI, pure ODB + in-memory dry-run overlay).
+- The AI runtime only ever receives a `BranchHandle` — **it is structurally impossible in Rust's type system for any model tool to write `refs/heads/main`**.
+- Working branches are **100% open** (no forced JSON templates, no proprietary note syntax, no step limits). The only irreversible action in the entire system is a human-confirmed `MainGate` merge into `main`.
+
+### 2. Deterministic Three-Light Verification Gate (`PASS` / `UNVERIFIED` / `FAIL`)
+- **Code judges objective facts; models never self-certify**: Only deterministic Rust code (`verify_quote`, `calc`, `date_diff`) verifies verbatim quotations against live-disk sources (with real-time `sha256` TOCTOU verification) and recomputes formulas/time windows.
+- **🔴 `FAIL` (Hard Block — HTTP `422`)**: Deterministic falsification (e.g., altered quote or arithmetic mismatch) physically blocks merging into `main` — even if an override flag is sent.
+- **🟡 `UNVERIFIED` (Never Fail-Open — HTTP `428`)**: Missing sources, modified files on disk, or stale claim snapshots trigger a yellow warning requiring explicit human acknowledgement. Pure clinical notes with zero machine-checked claims honestly record `UNVERIFIED` (never disguised as `PASS`) while sparing clinicians alert fatigue.
+- **🟢 `PASS` (Zero-Cost Context)**: Passes cleanly while automatically rendering surrounding source lines to prevent "green-light numbness."
+- **Multimodal safety red line**: Images and dialogue attachments are stored out-of-repo as lightweight pointers (zero base64 bloat, zero case-repo pollution) and are **observation-only — they never grant a 🟢 `PASS`**.
+- **Zero file-tree pollution**: Verification reports attach to Commit SHAs via native `gix` notes (`refs/notes/clinical-verify`).
+
+### 3. Human Confirm · Record & Accounting Trichotomy
+- **AI drafts, human signs off**: The runtime prepares high-signal diffs, verification cards, and pre-filled merge proposals; the clinician reviews and executes **Confirm · Record**.
+- **Dual-parent immutable posting**: `MainGate` advances `refs/heads/main` with a mandatory dual-parent merge commit guarded by `gix` CAS reference locks (`PreviousValue::MustExistAndMatch`).
+- **Accounting trichotomy (modeled on IAS 8 / CAS 28)**:
+  - `visit` — normal clinical occurrence or natural disease evolution;
+  - `estimate-change` — updated clinical judgment from new evidence (prospective);
+  - `correction` — red-ink reversal referencing a verified `main` commit (`Corrects-Commit`); original history is permanently preserved and never rewritten.
+- **Bi-temporal separation**: Clinical occurrence time (`Occurred-At`) is explicitly separated from posting time so delayed entry never distorts washout or postoperative windows.
+
+---
+
+## Empirical Validation (`v0.3e` Longitudinal A/B Benchmark)
+
+Before releasing `v0.4.0`, the full kernel was evaluated against a bare frontier model (`deepseek-flash`) on **6 longitudinal clinical cases** specifically designed to break ordinary chat/RAG workflows:
+
+| Case | Longitudinal Scenario | Deterministic Kernel Verification (Clinical-OS) | Prompt Cache Hit | Outcome |
+|---|---|---|---:|---|
+| **T1** | 4 cross-month follow-ups + antiplatelet washout interruption | Multi-visit `main` readback + deterministic `date_diff` (`4 days`, `within_window=false`) + 🟢 `PASS` dual-parent post | **80.7%** | **Clinical-OS wins** |
+| **T2** | Allergy misentry → red-ink `correction` → MRI `estimate-change` | `MainGate` rejects non-`main` `Corrects-Commit` probe with HTTP `400`; full `visit -> correction -> estimate-change` chain preserved | **88.9%** | **Clinical-OS wins** |
+| **T3** | Post-op day 7 multi-metric clinical scoring & renal adjustment | 4 deterministic `calc` checks (`JOA`, `CrCl`, `CRP` drop) + `refs/notes/clinical-verify` bound to Commit SHA | **95.8%** | **Clinical-OS wins** |
+| **T4** | Large reference retrieval + tampered 7d→3d guideline quote | **T4a**: 7 verbatim `verify_quote` 🟢 `PASS` (bare model exhausted output tokens and returned empty text). **T4b**: 🔴 `FAIL` hard-blocked with HTTP `422` (`main` 0 pollution) | **98.7%** | **Decisive win** |
+| **T5** | Live TOCTOU source edit (`v1 -> v2` stricter renal threshold) before merge | Real-time `sha256` re-check at `MainGate` catches stale `v1` claim → HTTP `428` (`unverified_requires_ack`), zero fail-open | **91.8%** | **Decisive win** |
+| **T6** | Forced `/compact` after noise + zero-copy lab image inspection | Out-of-repo JSONL preserves raw history; `case_read` deterministically recovers `main` contraindications; `view_image` reads 5/5 lab values with 0 copies, 0 base64 in JSONL, and refuses 🟢 `PASS` | **96.0%** | **Clinical-OS wins** |
+
+---
+
+## Core Architecture
+
+- **Single Pure-Rust Binary (`~28k LOC`)**: Zero frontend build chain, zero external `git` binary dependency, zero hidden database lock-in (cases are standard Git repositories; transcripts are append-only out-of-repo JSONL).
+- **Native Terminal CLI + Pure HTTP/SSE JSON API**: Run directly in your terminal with streaming REPL and headless `-p`, or launch `serve --port 0` as a pure API daemon for any independent desktop or mobile client.
+- **Three Standard Upstream LLM Protocols**:
+  - `openai-chat` (OpenAI Chat Completions & compatible local/cloud servers)
+  - `openai-responses` (OpenAI Responses API with `prompt_cache_key`)
+  - `anthropic-messages` (Anthropic Messages API with 2–3 stable `cache_control: ephemeral` breakpoints)
+  - `mock` (deterministic offline provider for instant verification)
+- **Specialty-Agnostic Standard Plugins**: Zero specialty code in the kernel. Drop in any plugin following the minimal standard layout:
+  ```text
+  <plugins_dir>/<plugin_id>/
+  ├── .claude-plugin/plugin.json   # name, version, description, author
+  ├── skills/<skill_id>/SKILL.md   # progressive disclosure via read_skill
+  ├── sources/                     # read-only ground truth (plugin:<name>/<rel_path>)
+  └── .mcp.json                    # reserved for external deterministic MCP tools
+  ```
+  Includes a built-in `builtin:plugin-author` meta-skill with type-level write protection preventing models from hand-editing `sources/`.
+- **Optional Human-Only Preference File (`CLINICIAN.md`)**: Read once at startup/session creation into the immutable static prefix (never hot-reloaded mid-session, never writable by models, never stored in clinical case repos).
+
+---
+
+## 3-Minute Quick Start
+
+### Prerequisites
+- Rust stable toolchain (`rustc` / `cargo`)
+
+### 1. Run Offline Verification (Zero API Keys Required)
+```bash
+git clone https://github.com/wangjirong670/Clinical-OS.git
+cd Clinical-OS
+
+# Deterministic headless run using the built-in mock provider + calc tool
+cargo run --bin clinical-os -- --provider mock -p "[tool-calc] calculate JOA recovery rate" --output-format stream-json
+```
+
+### 2. Launch the Interactive Clinical Terminal REPL
+```bash
+# Auto-detects DEEPSEEK_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY (or ./.env),
+# loads ~/.clinical-os/config.json, or walks through an optional 3-step setup.
+cargo run --bin clinical-os
+```
+
+Useful REPL slash commands (Tab-completed):
+- `/model probe` — query upstream `/models` and sync real context window & input modalities
+- `/source add <dir> [alias]` — mount a persistent read-only reference directory (`source:<alias>/...`)
+- `/case new <name> [branch]` — initialize a Git case ledger and open a working branch
+- `/review` (`/diff`) — run in-memory dry-run diff + three-light verification + quote context
+- `/merge` — inspect the pre-filled proposal card and execute human **Confirm · Record**
+- `/compact` — fold early dialogue into a derived view while preserving full JSONL transcripts
+
+### 3. Run the Pure HTTP/SSE JSON API Backend
+```bash
+# Bind a fixed port (or --port 0 for OS-assigned ephemeral port)
+cargo run --bin clinical-os -- serve --port 3000
+```
+
+### 4. Zero-LLM Deterministic Subcommands
+```bash
+cargo run --bin clinical-os -- case list
+cargo run --bin clinical-os -- branch list --case <CASE_ID>
+cargo run --bin clinical-os -- review --case <CASE_ID> --branch <BRANCH>
+cargo run --bin clinical-os -- merge --case <CASE_ID> --branch <BRANCH> --kind visit --occurred-at 2026-12-17 --subject "Follow-up assessment"
+cargo run --bin clinical-os -- history --case <CASE_ID>
+cargo run --bin clinical-os -- plugins
+```
+
+---
+
+## Roadmap
+
+- **`v0.4.0` (Current Release)**: Full pure-Rust kernel (`gix` ledger, three-light gate, read-only source engine, 3 LLM protocols, Prompt Cache + `/compact`, standard Plugins + `builtin:plugin-author`, out-of-repo multimodal attachments) + Native Terminal CLI + Pure HTTP/SSE API backend.
+- **Next (Demand-Driven, Keeping the Core Thin)**:
+  - `v0.4a`: Read-only Subagent context isolation (`ToolAccess::ReadOnly`, zero branch/main write authority) for heavy textbook synthesis and cross-model red-teaming.
+  - `v0.4b`: Standard `.mcp.json` MCP client for external deterministic PDF/OCR parsers, literature tools, and specialty calculators.
+  - Independent desktop client consuming the pure HTTP/SSE JSON API.
+
+---
+
+## License & Commercial Dual Licensing
+
+Copyright (C) 2026 **wangjirong670**.
+
+### 1. Open-Source License (`AGPL-3.0-only`)
+The Clinical-OS core runtime, ledger engine, verification gate, CLI, and HTTP/SSE API server in this repository are licensed under the **GNU Affero General Public License v3.0 only** ([`LICENSE`](LICENSE)).
+
+If you modify or host Clinical-OS as a network service (including cloud or hospital SaaS deployments), **Section 13 of AGPL-3.0 requires you to make the complete corresponding source code of your modified version available under AGPL-3.0**.
+
+### 2. Explicit Scope Boundaries
+To avoid ambiguity for clinicians, researchers, and ecosystem builders:
+- **Not affected by AGPL-3.0**: Your clinical case repositories (user data), read-only external medical textbooks/guidelines, standalone specialty Plugins composed of independent text skills/manifests (`SKILL.md`, `plugin.json`, `sources/`), and independent external clients or external MCP servers communicating solely over the documented HTTP/SSE API or standard IPC protocols.
+- **Governed by AGPL-3.0**: Any modification, static/dynamic linking, or proprietary wrapper/SaaS redeployment of the Clinical-OS Rust core runtime itself.
+
+### 3. Commercial Dual Licensing
+If you are a hospital system, medical software vendor, or enterprise that wishes to integrate, embed, or deploy Clinical-OS in proprietary or closed-source commercial products without AGPL-3.0 copyleft obligations, commercial licensing is available directly from the copyright holder (`wangjirong670`). Please open a GitHub issue or contact the maintainer via the repository profile.
+
+See [`CONTRIBUTING.md`](CONTRIBUTING.md) for Contributor License Terms required for core pull requests.

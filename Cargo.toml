@@ -1,0 +1,38 @@
+[package]
+name = "clinical-os"
+version = "0.4.0"
+edition = "2021"
+default-run = "clinical-os"
+license = "AGPL-3.0-only"
+authors = ["wangjirong670"]
+repository = "https://github.com/wangjirong670/Clinical-OS"
+description = "AI-native clinical operating system: immutable Git ledger (gix), deterministic three-light verification gate, and human confirm-and-record boundary."
+keywords = ["clinical", "medical", "ai-agent", "gitoxide", "ledger"]
+categories = ["command-line-utilities", "science"]
+
+[dependencies]
+axum = "0.8"
+bytes = "1"
+chardetng = "0.1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
+clap = { version = "4", features = ["derive", "env"] }
+dotenvy = "0.15"
+dunce = "1"
+encoding_rs = "0.8"
+eventsource-stream = "0.2"
+futures = "0.3"
+gix = { version = "0.91", default-features = false, features = ["sha1", "revision", "blob-diff", "merge", "notes", "parallel", "max-control"] }
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["stream", "json", "rustls-tls"] }
+rustyline = "15"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "signal"] }
+tokio-util = "0.7"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+unicode-width = "0.2"
+url = "2"
+uuid = { version = "1", features = ["v4", "v5"] }

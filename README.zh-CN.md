@@ -1,0 +1,175 @@
+# Clinical-OS
+
+**面向人工智能时代的原生临床操作系统 —— 纯 Rust 单二进制构建，以不可变 `gix` Git 临床账本、确定性红黄绿三灯验真门禁与人类「确认·留痕」权责边界为核心。**
+
+[![License: AGPL-3.0-only](https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg)](LICENSE)
+[![Version](https://img.shields.io/badge/release-v0.4.0-brightgreen.svg)](Cargo.toml)
+[![Rust](https://img.shields.io/badge/Rust-2021%20Single%20Binary-orange.svg)](Cargo.toml)
+
+[English](README.md) · [最高宪章（`AGENTS.md`）](AGENTS.md) · [系统不变量（`INVARIANTS.md`）](INVARIANTS.md) · [贡献与商业双许可说明](CONTRIBUTING.md)
+
+> [!IMPORTANT]
+> **医疗与开源研究免责声明**
+> Clinical-OS 处于**开源探索与临床工作流研究阶段**。本软件**不是**注册医疗器械，**不提供**自主医学诊断、处方建议或临床决策替代，也**不构成**法律意义上的可靠电子签名。一切临床判断与法律责任完全归属持证临床医生；系统内置的「**确认·留痕**（Confirm · Record）」仅用于本地记录人工审阅与过账轨迹。
+
+---
+
+## 为什么是 Clinical-OS？（范式重构）
+
+绝大多数现有医疗 AI 产品之所以在真实临床场景里站不住，本质上卡死在两个相反的旧范式里：
+
+1. **传统 HIS / EMR 渐进打补丁**：把前沿大模型硬塞进为人类低带宽设计的固定表单、关键词路由和静态瀑布流里，写出一堆随底模代际跃迁迅速贬值的“天花板代码”。
+2. **裸对话框与朴素 RAG**：把临床事实直接交给概率文本流——模型可以悄悄覆写病史、把幻觉编造成指南引文、在长程随访压缩后忘掉禁忌症，且没有任何确定性的红字冲正与审计闭环。
+
+**Clinical-OS** 从三条第一性原理出发（见 [`AGENTS.md`](AGENTS.md)）：**把廉价递增的人工智能算力当作认知主体，清退针对人类局限设计的静态软规训，只用类型级权限硬边界与确定性代码验真来守护临床事实。**
+
+---
+
+## 三条不可妥协的系统不变量
+
+```mermaid
+flowchart LR
+    U["临床医生（物理传感 · 操作执行 · 权责承载）"] --> REPL["原生终端 CLI / 纯 HTTP+SSE JSON API"]
+    REPL --> AG["AI Agent 运行时（正交原语工具 + Prompt Cache）"]
+    SRC["原址只读外部真源（实时 sha256）"] -. "search / read / verify_quote" .-> AG
+    PLG["标准专科 Plugin（.claude-plugin / SKILL.md / sources）"] -. "渐进式披露" .-> AG
+    AG -- "BranchHandle（类型级无法写 main）" --> WB["工作分支（100% 开放，零模板枷锁）"]
+    WB --> GATE{"确定性三灯门禁（实时回盘复核）"}
+    GATE -- "红灯 FAIL（HTTP 422 物理硬阻断）" --> WB
+    GATE -- "黄灯 UNVERIFIED（HTTP 428 须知情确认）/ 纯记录" --> MG["MainGate（人类确认·留痕）"]
+    GATE -- "绿灯 PASS（逐字引文 / 确定性算术）" --> MG
+    MG -- "双父合并 + gix CAS 锁 + refs/notes" --> MAIN["不可变 main 临床账本（visit / estimate-change / correction）"]
+```
+
+### 1. 模型写不到事实（`BranchHandle` 与 `MainGate` 类型级隔离）
+- **纯 Rust `gix` 驱动**：每个病例都是标准 Git 仓库，由纯 Rust [`gix`](https://github.com/GitoxideLabs/gitoxide) 直接嵌入单二进制操作（零网络依赖、零本机 `git` CLI 依赖、纯 ODB + 内存覆盖层干跑）。
+- **编译期权限隔离**：AI 运行时只持有 `BranchHandle`——**在 Rust 类型系统层面根本不存在写入 `refs/heads/main` 的能力**。
+- **工作分支 100% 开放**：分支内不设目录、表单或私有正文语法枷锁，允许自由演化与多假设推演；全系统唯一不可回滚动作，只有人类经 `MainGate` 执行的合并过账。
+
+### 2. 事实必须带客观验证闭环（确定性红黄绿三灯门禁）
+- **确定性代码做裁判，模型不得自宣通过**：只有确定性 Rust 代码（`verify_quote`、`calc`、`date_diff`）对磁盘实时真源（实时 `sha256` 防 TOCTOU）与公式时间窗做客观校验，绝不用正则或关键词猜正文。
+- **🔴 `FAIL`（物理硬阻断 · HTTP `422`）**：一旦确定性证伪（如篡改引文或算术出错），物理禁止合入 `main`——即便传入强合标志亦直接拒绝。
+- **🟡 `UNVERIFIED`（绝不 fail-open · HTTP `428`）**：缺源、原文件哈希变更或主张快照过期一律拉响黄灯，要求人类显式知情确认；0 校验项的纯临床记录诚实记为 `UNVERIFIED`（绝不伪装绿灯），但免去日常打勾防止黄灯疲劳。
+- **🟢 `PASS`（防绿灯麻痹）**：通过时默认展示原文前后上下文，避免审阅者见绿灯盲点确认。
+- **多模态红线**：图片与对话附件仅落仓外轻量指针（零 base64 膨胀、零污染病例仓），仅作观察参考，**绝不直接发 🟢 绿灯**。
+- **零病历树污染**：校验报告以原生 `gix` notes（`refs/notes/clinical-verify`）绑定 Commit SHA。
+
+### 3. 只有人类能确认·留痕并过账（会计三分法 + 不可回滚）
+- **AI 起草，人类拍板**：运行时自动准备变更 Diff、三灯报告与预填合并提案，医生只需审核高信噪比摘要并执行「确认·留痕」。
+- **双父不可变过账**：`MainGate` 强制生成双父合并提交并经 `gix` CAS 锁（`PreviousValue::MustExistAndMatch`）推进 `main`，严禁回滚覆写历史。
+- **会计三分法（对照 IAS 8 / CAS 28）**：
+  - `visit`：正常临床发生或病情自然演化；
+  - `estimate-change`：基于新检查/新证据更新临床判断（未来适用，不否定当初合理性）；
+  - `correction`：红字冲正，必须显式指向 `main` 主链上的被冲正提交（`Corrects-Commit`），原错误记录永久保留不可抹除。
+- **双时间戳分离**：显式区分临床业务发生时间（`Occurred-At`）与过账时间，避免补录延迟扭曲洗脱期或术后时间窗。
+
+---
+
+## 硬核实证（`v0.3e` 6 道长程病例仓 A/B 对打）
+
+在 `v0.4.0` 开源前，完整内核与裸主力模型（`deepseek-flash`）完成了 **6 道专治裸对话框/RAG 痛点的长程病例 A/B 对打**：
+
+| 题号 | 长程临床对抗场景 | Clinical-OS 确定性工程实测 | Prompt Cache 命中率 | 结论 |
+|---|---|---|---:|---|
+| **T1** | 跨月 4 次随访 + 抗血小板药漏停洗脱期拦截 | 跨会话回读 `main` + `date_diff` 算准 `4 天`（`within_window=false`）拦截施术 + 🟢 `PASS` 双父过账 | **80.7%** | **Clinical-OS 胜** |
+| **T2** | 过敏史误记 → 红字 `correction` → MRI `estimate-change` | 非 `main` OID 负向探针被 HTTP `400` 拒绝；完整 `visit -> correction -> estimate-change` 主链不可抹除 | **88.9%** | **Clinical-OS 胜** |
+| **T3** | 术后第 7 天多指标临床评分与肾功能减量计算 | 4 项 `calc` 确定性复核（JOA / CrCl / CRP 降幅）+ `refs/notes/clinical-verify` 绑定 Commit SHA | **95.8%** | **Clinical-OS 胜** |
+| **T4** | 大部头真源自主检索 + 篡改 7 天→3 天指南引文 | **T4a**：7 条逐字 `verify_quote` 🟢 `PASS`（裸模型思考耗尽返空）；**T4b**：🔴 `FAIL` 物理硬阻断 HTTP `422`（`main` 0 污染） | **98.7%** | **压倒性胜出** |
+| **T5** | 合前磁盘源指南原地勘误（`v1 -> v2` 收紧阈值） | `MainGate` 实时 `sha256` 复核当场拦截过期 v1 校验 → HTTP `428`（`unverified_requires_ack`），杜绝 fail-open | **91.8%** | **压倒性胜出** |
+| **T6** | 杂音后强制 `/compact` 压缩 + 零拷贝读化验单图片 | 仓外 JSONL 保留全稿；`case_read` 确定性回读 `main` 禁忌；`view_image` 5/5 准确读数且 0 拷贝、0 base64、拒发 🟢 绿灯 | **96.0%** | **Clinical-OS 胜** |
+
+---
+
+## 核心工程架构
+
+- **纯 Rust 单二进制（约 2.8 万行源码）**：零前端构建链、零外部 `git` 命令依赖、零私有数据锁死（病例即标准 Git 仓库，会话轨迹为仓外只读追加 JSONL）。
+- **原生终端 CLI + 零前端纯 HTTP/SSE JSON API**：开箱即用流式终端 REPL 与无头 `-p`；也支持 `serve --port 0` 作为纯 JSON/SSE 后端供任意独立桌面端/客户端对接。
+- **三大标准上游 LLM 协议**：`openai-chat`（OpenAI Chat Completions 及兼容本地/云端接口）、`openai-responses`（含 `prompt_cache_key`）、`anthropic-messages`（严守 2~3 个稳定 `cache_control: ephemeral` 断点），外加离线 `mock`。
+- **专科无关的标准 Plugin 体系**：内核绝不写死任何专科代码，按统一标准目录即插即用：
+  ```text
+  <plugins_dir>/<plugin_id>/
+  ├── .claude-plugin/plugin.json   # name, version, description, author
+  ├── skills/<skill_id>/SKILL.md   # 前缀仅放极短索引，经 read_skill 按需披露
+  ├── sources/                     # 插件只读真源（自动挂载为 plugin:<name>/<rel_path>）
+  └── .mcp.json                    # 预留接入外部确定性 MCP 工具
+  ```
+  内置 `builtin:plugin-author` 元技能与类型级防篡改工具（禁止模型手改 `sources/` 真源）。
+- **纯人写医生偏好文件（`CLINICIAN.md`）**：可选单文件，仅在启动或新开会话时快照进静态前缀，严禁会话中途热重载或由模型自动改写。
+
+---
+
+## 3 分钟快速上手
+
+### 环境准备
+- Rust 稳定版工具链（`rustc` / `cargo`）
+
+### 1. 零 API Key 离线验货
+```bash
+git clone https://github.com/wangjirong670/Clinical-OS.git
+cd Clinical-OS
+
+# 使用内置 mock Provider + 确定性 calc 工具跑通流式无头执行
+cargo run --bin clinical-os -- --provider mock -p "[tool-calc] 计算 JOA 改善率" --output-format stream-json
+```
+
+### 2. 启动临床原生终端 REPL
+```bash
+# 自动识别 DEEPSEEK_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY（或 ./.env），
+# 读取 ~/.clinical-os/config.json，或进入可跳过的 3 步首次引导
+cargo run --bin clinical-os
+```
+
+常用斜杠命令（支持 Tab 补全）：
+- `/model probe` —— 实时探测上游 `/models` 并同步真实上下文窗口与输入模态
+- `/source add <目录路径> [别名]` —— 挂载并持久化只读真源目录（`source:<别名>/...`）
+- `/case new <名称> [分支]` —— 新建 Git 病例账本并开启工作分支
+- `/review`（`/diff`）—— 纯内存干跑 Diff + 三灯体检明细 + 引文上下文
+- `/merge` —— 审阅预填合并提案卡并执行人类「确认·留痕并合并」
+- `/compact` —— 手动阶梯折叠早期对话（原始记录永久留存仓外 JSONL）
+
+### 3. 启动纯 HTTP/SSE JSON API 后端
+```bash
+# 支持指定端口或 --port 0 动态分配端口
+cargo run --bin clinical-os -- serve --port 3000
+```
+
+### 4. 0-LLM 确定性原子子命令
+```bash
+cargo run --bin clinical-os -- case list
+cargo run --bin clinical-os -- branch list --case <CASE_ID>
+cargo run --bin clinical-os -- review --case <CASE_ID> --branch <BRANCH>
+cargo run --bin clinical-os -- merge --case <CASE_ID> --branch <BRANCH> --kind visit --occurred-at 2026-12-17 --subject "随访复查"
+cargo run --bin clinical-os -- history --case <CASE_ID>
+cargo run --bin clinical-os -- plugins
+```
+
+---
+
+## 演进方向
+
+- **`v0.4.0`（当前首发版）**：完整纯 Rust 内核（`gix` 双父账本、三灯门禁、原址只读源、三大标准 LLM 协议、Prompt Cache 与 `/compact`、标准 Plugin 与 `builtin:plugin-author`、仓外多模态附件）+ 原生终端 CLI + 纯 HTTP/SSE JSON API 后端。
+- **下一阶段（按真实临床瓶颈按需开启，死守极薄内核）**：
+  - `v0.4a`：只读 Subagent 上下文隔离（`ToolAccess::ReadOnly`，无任何写分支/写主账权限），用于翻阅厚重教材与异族模型红队审稿；
+  - `v0.4b`：标准 `.mcp.json` MCP 客户端，挂载外部确定性 PDF/OCR 解析、文献检索与专科计算器；
+  - 对接纯 HTTP/SSE JSON API 的独立桌面客户端。
+
+---
+
+## 开源协议与商业双许可说明
+
+Copyright (C) 2026 **wangjirong670**。
+
+### 1. 开源协议（`AGPL-3.0-only`）
+本仓库内的 Clinical-OS 核心运行时、账本引擎、验真门禁、CLI 与 HTTP/SSE 服务端统一采用 **GNU Affero General Public License v3.0 only**（见 [`LICENSE`](LICENSE)）开源。
+
+任何对 Clinical-OS 核心进行修改，或将其作为网络服务（含云端/院内闭源 SaaS）对外提供交互的部署，均须遵守 **AGPL-3.0 第 13 条**，以 AGPL-3.0 公开完整对应源代码。
+
+### 2. 明确的协议边界（不传染范围）
+为让临床医生、研究者与生态开发者安心使用：
+- **不受 AGPL-3.0 传染**：用户自有的病例仓数据、外部只读参考教材/指南、由独立纯文本技能与清单组成的标准专科 Plugin（`SKILL.md`、`plugin.json`、`sources/`），以及仅通过公开 HTTP/SSE API 或标准 IPC 协议交互的独立外部客户端 / 外部 MCP 服务进程。
+- **受 AGPL-3.0 约束**：对 Clinical-OS Rust 核心运行时本身的任何修改、链接集成或闭源套壳 SaaS 部署。
+
+### 3. 商业双许可（Commercial Dual Licensing）
+如果医院、医疗软件厂商或企业希望在闭源商业产品或专有平台中集成、分发或托管 Clinical-OS 而免除 AGPL-3.0 开源义务，请联系版权持有人（`wangjirong670`）获取商业授权。
+
+向核心仓库提交 PR 前请先阅读 [`CONTRIBUTING.md`](CONTRIBUTING.md) 中的贡献者双许可归属声明。
