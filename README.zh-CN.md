@@ -8,7 +8,9 @@
 [![CI](https://github.com/wangjirong670/Clinical-OS/actions/workflows/ci.yml/badge.svg)](https://github.com/wangjirong670/Clinical-OS/actions/workflows/ci.yml)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25309305.svg)](https://doi.org/10.5281/zenodo.25309305)
 
-[English](README.md) · [最高宪章（`AGENTS.md`）](AGENTS.md) · [系统不变量（`INVARIANTS.md`）](INVARIANTS.md) · [贡献与商业双许可说明](CONTRIBUTING.md)
+**[⬇ 下载免编译单文件二进制（Windows / Linux · 无需安装 Rust）](https://github.com/wangjirong670/Clinical-OS/releases/latest)**
+
+[English](README.md) · [最高宪章（`AGENTS.md`）](AGENTS.md) · [系统不变量（`INVARIANTS.md`）](INVARIANTS.md) · [安全策略](SECURITY.md) · [更新日志](CHANGELOG.md) · [贡献与商业双许可](CONTRIBUTING.md)
 
 > [!IMPORTANT]
 > **医疗与开源研究免责声明**
@@ -67,9 +69,17 @@ flowchart LR
 
 ---
 
-## 硬核实证（`v0.3e` 6 道长程病例仓 A/B 对打）
+## 红灯硬阻断实景（30 秒直击）
 
-在 `v0.4.0` 开源前，完整内核与裸主力模型（`deepseek-flash`）完成了 **6 道专治裸对话框/RAG 痛点的长程病例 A/B 对打**：
+以下为 `clinical-os review` 与 `clinical-os merge` 针对仓库内置合成指南 `examples/demo-guideline/analgesia_demo.md` 的真实终端输出：**主张 1** 逐字命中并自动展开原文上下行上下文（防绿灯麻痹）；**主张 2** 将氯吡格雷停药窗口从 `7 full calendar days` 篡改为 `3 full calendar days`，在字符级当场证伪——**即便强制传入 `--ack-unverified`，`merge` 依然以退出码 `3` / HTTP `422` 物理阻断，`refs/heads/main` 零污染。**
+
+![Clinical-OS 确定性红灯硬阻断实景（CLI Exit 3 / HTTP 422）](docs/assets/red-light-block-demo.png)
+
+---
+
+## 硬核实证（6 道长程病例仓 A/B 对打）
+
+基于 `v0.4.x` 现行纯 Rust 账本、只读源与 Agent 内核（持续由 Linux/Windows 双平台 195 项自动化集成测试回归守护），与裸主力模型（`deepseek-flash`）完成 **6 道专治裸对话框/RAG 痛点的长程病例 A/B 对打**：
 
 | 题号 | 长程临床对抗场景 | Clinical-OS 确定性工程实测 | Prompt Cache 命中率 | 结论 |
 |---|---|---|---:|---|
@@ -102,27 +112,33 @@ flowchart LR
 
 ## 3 分钟快速上手
 
-### 环境准备
-- **免编译开箱版**：直接前往 [GitHub Releases](https://github.com/wangjirong670/Clinical-OS/releases) 下载 Windows / Linux 预编译单文件二进制包（无需安装 Rust）。
-- **源码编译**：Rust 稳定版工具链（`rustc` / `cargo`）。
+### 方式一：免编译单文件开箱版（推荐临床医生与产品评估）
+直接前往 **[GitHub Releases（最新版）](https://github.com/wangjirong670/Clinical-OS/releases/latest)** 下载约 7–8 MB 的单文件压缩包（`clinical-os-*-windows-x86_64.zip` 或 `clinical-os-*-linux-x86_64.tar.gz`，无需安装 Rust），解压即可运行：
 
-### 1. 零 API Key 离线验货
+```bash
+# 1. 零 API Key 离线验货（内置 mock Provider + 确定性 calc 工具）
+./clinical-os --provider mock -p "[tool-calc] 计算 JOA 改善率" --output-format stream-json
+
+# 2. 启动临床原生终端 REPL
+#    自动识别 DEEPSEEK_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY（或 ./.env），
+#    读取 ~/.clinical-os/config.json，或进入可跳过的 3 步首次引导
+./clinical-os
+```
+
+### 方式二：源码编译（需 Rust 稳定版）
 ```bash
 git clone https://github.com/wangjirong670/Clinical-OS.git
 cd Clinical-OS
 
-# 使用内置 mock Provider + 确定性 calc 工具跑通流式无头执行
+# 离线验货
 cargo run --bin clinical-os -- --provider mock -p "[tool-calc] 计算 JOA 改善率" --output-format stream-json
-```
 
-### 2. 启动临床原生终端 REPL
-```bash
-# 自动识别 DEEPSEEK_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY（或 ./.env），
-# 读取 ~/.clinical-os/config.json，或进入可跳过的 3 步首次引导
+# 启动交互式终端 REPL
 cargo run --bin clinical-os
 ```
 
-用仓库自带的合成测试指南（`examples/demo-guideline/`）60 秒亲测红黄绿三灯与 TOCTOU 验真：
+### 60 秒亲测红黄绿三灯与 TOCTOU 验真
+挂载仓库自带的零版权合成指南（`examples/demo-guideline/`）：
 ```text
 /source add ./examples/demo-guideline demo
 /case new demo-patient visit-1

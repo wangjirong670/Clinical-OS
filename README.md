@@ -8,7 +8,9 @@
 [![CI](https://github.com/wangjirong670/Clinical-OS/actions/workflows/ci.yml/badge.svg)](https://github.com/wangjirong670/Clinical-OS/actions/workflows/ci.yml)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25309305.svg)](https://doi.org/10.5281/zenodo.25309305)
 
-[简体中文](README.zh-CN.md) · [First Principles (`AGENTS.md`)](AGENTS.md) · [Architectural Invariants (`INVARIANTS.md`)](INVARIANTS.md) · [Contributing & Dual Licensing](CONTRIBUTING.md)
+**[⬇ Download Prebuilt Binary (Windows / Linux — No Rust Required)](https://github.com/wangjirong670/Clinical-OS/releases/latest)**
+
+[简体中文](README.zh-CN.md) · [First Principles (`AGENTS.md`)](AGENTS.md) · [Invariants (`INVARIANTS.md`)](INVARIANTS.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [Contributing & Dual Licensing](CONTRIBUTING.md)
 
 > [!IMPORTANT]
 > **Medical & Research Disclaimer**
@@ -67,9 +69,17 @@ flowchart LR
 
 ---
 
-## Empirical Validation (`v0.3e` Longitudinal A/B Benchmark)
+## Red-Light Hard Block in Action (30-Second Visual)
 
-Before releasing `v0.4.0`, the full kernel was evaluated against a bare frontier model (`deepseek-flash`) on **6 longitudinal clinical cases** specifically designed to break ordinary chat/RAG workflows:
+Real output from `clinical-os review` and `clinical-os merge` against `examples/demo-guideline/analgesia_demo.md`: **Claim 1** passes verbatim with surrounding source context rendered automatically; **Claim 2** tampers clopidogrel washout from `7 full calendar days` to `3 full calendar days` and is caught at character offset 52 — **`merge` physically blocks with Exit `3` / HTTP `422` even when `--ack-unverified` is passed, leaving `refs/heads/main` untouched.**
+
+![Clinical-OS deterministic red-light hard block (CLI Exit 3 / HTTP 422)](docs/assets/red-light-block-demo.png)
+
+---
+
+## Empirical Validation (6-Case Longitudinal A/B Benchmark)
+
+Evaluated on the same pure-Rust ledger, read-only source, and agent kernel shipped in `v0.4.x` (continuously guarded by 195 automated regression tests on Linux and Windows) against a bare frontier model (`deepseek-flash`) on **6 longitudinal clinical cases** designed to break ordinary chat/RAG workflows:
 
 | Case | Longitudinal Scenario | Deterministic Kernel Verification (Clinical-OS) | Prompt Cache Hit | Outcome |
 |---|---|---|---:|---|
@@ -106,27 +116,33 @@ Before releasing `v0.4.0`, the full kernel was evaluated against a bare frontier
 
 ## 3-Minute Quick Start
 
-### Prerequisites
-- **Zero-install option**: Download a prebuilt single binary for Windows or Linux from [GitHub Releases](https://github.com/wangjirong670/Clinical-OS/releases) (`clinical-os.exe` / `clinical-os`).
-- **Build from source**: Rust stable toolchain (`rustc` / `cargo`).
+### Option A: Zero-Install Prebuilt Binary (Recommended for Clinicians & Evaluators)
+Download the standalone single binary (~7–8 MB, no Rust toolchain required) from **[GitHub Releases (Latest)](https://github.com/wangjirong670/Clinical-OS/releases/latest)** (`clinical-os-*-windows-x86_64.zip` or `clinical-os-*-linux-x86_64.tar.gz`), extract it, and run:
 
-### 1. Run Offline Verification (Zero API Keys Required)
+```bash
+# 1. Offline verification (zero API keys required)
+./clinical-os --provider mock -p "[tool-calc] calculate JOA recovery rate" --output-format stream-json
+
+# 2. Launch the interactive clinical terminal REPL
+#    Auto-detects DEEPSEEK_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY (or ./.env),
+#    loads ~/.clinical-os/config.json, or walks through an optional 3-step setup.
+./clinical-os
+```
+
+### Option B: Build from Source (Rust Stable)
 ```bash
 git clone https://github.com/wangjirong670/Clinical-OS.git
 cd Clinical-OS
 
-# Deterministic headless run using the built-in mock provider + calc tool
+# Offline verification with mock provider + calc tool
 cargo run --bin clinical-os -- --provider mock -p "[tool-calc] calculate JOA recovery rate" --output-format stream-json
-```
 
-### 2. Launch the Interactive Clinical Terminal REPL
-```bash
-# Auto-detects DEEPSEEK_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY (or ./.env),
-# loads ~/.clinical-os/config.json, or walks through an optional 3-step setup.
+# Launch the interactive REPL
 cargo run --bin clinical-os
 ```
 
-Try the three-light verification gate in 60 seconds with the bundled synthetic guideline (`examples/demo-guideline/`):
+### Try the Three-Light Gate in 60 Seconds
+Mount the bundled zero-copyright synthetic guideline (`examples/demo-guideline/`):
 ```text
 /source add ./examples/demo-guideline demo
 /case new demo-patient visit-1
