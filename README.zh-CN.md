@@ -102,7 +102,8 @@ flowchart LR
 ## 3 分钟快速上手
 
 ### 环境准备
-- Rust 稳定版工具链（`rustc` / `cargo`）
+- **免编译开箱版**：直接前往 [GitHub Releases](https://github.com/wangjirong670/Clinical-OS/releases) 下载 Windows / Linux 预编译单文件二进制包（无需安装 Rust）。
+- **源码编译**：Rust 稳定版工具链（`rustc` / `cargo`）。
 
 ### 1. 零 API Key 离线验货
 ```bash
@@ -119,6 +120,13 @@ cargo run --bin clinical-os -- --provider mock -p "[tool-calc] 计算 JOA 改善
 # 读取 ~/.clinical-os/config.json，或进入可跳过的 3 步首次引导
 cargo run --bin clinical-os
 ```
+
+用仓库自带的合成测试指南（`examples/demo-guideline/`）60 秒亲测红黄绿三灯与 TOCTOU 验真：
+```text
+/source add ./examples/demo-guideline demo
+/case new demo-patient visit-1
+```
+接着让模型核验氯吡格雷停药窗口（`Section 1.1`）或肾功能 NSAIDs 阈值（`Section 2.1`），随后原地修改磁盘上的 `examples/demo-guideline/analgesia_demo.md` 再敲 `/review`，即可亲眼看到实时哈希变黄灯拦截。
 
 常用斜杠命令（支持 Tab 补全）：
 - `/model probe` —— 实时探测上游 `/models` 并同步真实上下文窗口与输入模态

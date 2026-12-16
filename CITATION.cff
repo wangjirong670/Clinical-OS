@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+title: "Clinical-OS: An AI-Native Clinical Operating System"
+message: "If you use Clinical-OS or reference its architectural invariants in research or clinical workflow engineering, please cite this software."
+type: software
+authors:
+  - family-names: "wangjirong670"
+    alias: "wangjirong670"
+repository-code: "https://github.com/wangjirong670/Clinical-OS"
+url: "https://github.com/wangjirong670/Clinical-OS"
+abstract: "An AI-native clinical operating system built in pure Rust around an immutable Git clinical ledger (gix), a deterministic three-light verification gate (PASS / UNVERIFIED / FAIL), and a human confirm-and-record boundary with accounting trichotomy."
+keywords:
+  - clinical-ai
+  - medical-ai
+  - clinical-operating-system
+  - ai-agent
+  - rust
+  - gitoxide
+  - deterministic-verification
+  - immutable-ledger
+license: "AGPL-3.0-only"
+version: "0.4.0"
+date-released: "2026-12-17"

@@ -106,7 +106,8 @@ Before releasing `v0.4.0`, the full kernel was evaluated against a bare frontier
 ## 3-Minute Quick Start
 
 ### Prerequisites
-- Rust stable toolchain (`rustc` / `cargo`)
+- **Zero-install option**: Download a prebuilt single binary for Windows or Linux from [GitHub Releases](https://github.com/wangjirong670/Clinical-OS/releases) (`clinical-os.exe` / `clinical-os`).
+- **Build from source**: Rust stable toolchain (`rustc` / `cargo`).
 
 ### 1. Run Offline Verification (Zero API Keys Required)
 ```bash
@@ -123,6 +124,13 @@ cargo run --bin clinical-os -- --provider mock -p "[tool-calc] calculate JOA rec
 # loads ~/.clinical-os/config.json, or walks through an optional 3-step setup.
 cargo run --bin clinical-os
 ```
+
+Try the three-light verification gate in 60 seconds with the bundled synthetic guideline (`examples/demo-guideline/`):
+```text
+/source add ./examples/demo-guideline demo
+/case new demo-patient visit-1
+```
+Then ask the agent to verify the clopidogrel washout window (`Section 1.1`) or renal NSAID threshold (`Section 2.1`), edit `examples/demo-guideline/analgesia_demo.md` on disk, and run `/review` to see real-time TOCTOU `UNVERIFIED` detection in action.
 
 Useful REPL slash commands (Tab-completed):
 - `/model probe` — query upstream `/models` and sync real context window & input modalities

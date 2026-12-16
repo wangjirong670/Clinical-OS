@@ -1,0 +1,83 @@
+name: Release Binaries
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing Git tag / Release to attach prebuilt binaries to (e.g. v0.4.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build (${{ matrix.target_label }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target_label: linux-x86_64
+            bin_name: clinical-os
+            archive_ext: tar.gz
+          - os: windows-latest
+            target_label: windows-x86_64
+            bin_name: clinical-os.exe
+            archive_ext: zip
+    steps:
+      - name: Resolve release tag
+        id: meta
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+          else
+            TAG="${{ github.event.release.tag_name }}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.meta.outputs.tag }}
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Build release binary
+        run: cargo build --release --locked --bin clinical-os
+
+      - name: Package Linux archive
+        if: matrix.archive_ext == 'tar.gz'
+        shell: bash
+        run: |
+          ARCHIVE="clinical-os-${{ steps.meta.outputs.tag }}-${{ matrix.target_label }}.tar.gz"
+          mkdir -p dist/stage
+          cp "target/release/${{ matrix.bin_name }}" LICENSE README.md README.zh-CN.md dist/stage/
+          tar -C dist/stage -czf "dist/${ARCHIVE}" .
+          (cd dist && sha256sum "${ARCHIVE}" > "${ARCHIVE}.sha256")
+
+      - name: Package Windows archive
+        if: matrix.archive_ext == 'zip'
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $archive = "clinical-os-$tag-${{ matrix.target_label }}.zip"
+          New-Item -ItemType Directory -Force -Path dist/stage | Out-Null
+          Copy-Item "target/release/${{ matrix.bin_name }}", "LICENSE", "README.md", "README.zh-CN.md" -Destination dist/stage/
+          Compress-Archive -Path dist/stage/* -DestinationPath "dist/$archive" -Force
+          $hash = (Get-FileHash "dist/$archive" -Algorithm SHA256).Hash.ToLower()
+          "$hash  $archive" | Out-File -FilePath "dist/$archive.sha256" -Encoding utf8NoBOM
+
+      - name: Upload assets to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          gh release upload "${{ steps.meta.outputs.tag }}" dist/clinical-os-* --clobber
