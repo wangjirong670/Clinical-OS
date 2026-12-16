@@ -18,5 +18,5 @@ keywords:
   - deterministic-verification
   - immutable-ledger
 license: "AGPL-3.0-only"
-version: "0.4.0"
+version: "0.4.1"
 date-released: "2026-12-17"

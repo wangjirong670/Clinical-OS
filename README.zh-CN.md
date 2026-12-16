@@ -3,7 +3,7 @@
 **面向人工智能时代的原生临床操作系统 —— 纯 Rust 单二进制构建，以不可变 `gix` Git 临床账本、确定性红黄绿三灯验真门禁与人类「确认·留痕」权责边界为核心。**
 
 [![License: AGPL-3.0-only](https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/release-v0.4.0-brightgreen.svg)](Cargo.toml)
+[![Version](https://img.shields.io/badge/release-v0.4.1-brightgreen.svg)](https://github.com/wangjirong670/Clinical-OS/releases)
 [![Rust](https://img.shields.io/badge/Rust-2021%20Single%20Binary-orange.svg)](Cargo.toml)
 [![CI](https://github.com/wangjirong670/Clinical-OS/actions/workflows/ci.yml/badge.svg)](https://github.com/wangjirong670/Clinical-OS/actions/workflows/ci.yml)
 
@@ -156,7 +156,7 @@ cargo run --bin clinical-os -- plugins
 
 ## 演进方向
 
-- **`v0.4.0`（当前首发版）**：完整纯 Rust 内核（`gix` 双父账本、三灯门禁、原址只读源、三大标准 LLM 协议、Prompt Cache 与 `/compact`、标准 Plugin 与 `builtin:plugin-author`、仓外多模态附件）+ 原生终端 CLI + 纯 HTTP/SSE JSON API 后端。
+- **`v0.4.x`（当前系列）**：完整纯 Rust 内核（`gix` 双父账本、三灯门禁、原址只读源、三大标准 LLM 协议、Prompt Cache 与 `/compact`、标准 Plugin 与 `builtin:plugin-author`、仓外多模态附件）+ 原生终端 CLI + 纯 HTTP/SSE JSON API 后端。
 - **下一阶段（按真实临床瓶颈按需开启，死守极薄内核）**：
   - `v0.4a`：只读 Subagent 上下文隔离（`ToolAccess::ReadOnly`，无任何写分支/写主账权限），用于翻阅厚重教材与异族模型红队审稿；
   - `v0.4b`：标准 `.mcp.json` MCP 客户端，挂载外部确定性 PDF/OCR 解析、文献检索与专科计算器；

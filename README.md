@@ -3,7 +3,7 @@
 **An AI-Native Clinical Operating System — built in pure Rust around an immutable Git clinical ledger (`gix`), a deterministic three-light verification gate, and a human confirm-and-record boundary.**
 
 [![License: AGPL-3.0-only](https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/release-v0.4.0-brightgreen.svg)](Cargo.toml)
+[![Version](https://img.shields.io/badge/release-v0.4.1-brightgreen.svg)](https://github.com/wangjirong670/Clinical-OS/releases)
 [![Rust](https://img.shields.io/badge/Rust-2021%20Single%20Binary-orange.svg)](Cargo.toml)
 [![CI](https://github.com/wangjirong670/Clinical-OS/actions/workflows/ci.yml/badge.svg)](https://github.com/wangjirong670/Clinical-OS/actions/workflows/ci.yml)
 
@@ -160,7 +160,7 @@ cargo run --bin clinical-os -- plugins
 
 ## Roadmap
 
-- **`v0.4.0` (Current Release)**: Full pure-Rust kernel (`gix` ledger, three-light gate, read-only source engine, 3 LLM protocols, Prompt Cache + `/compact`, standard Plugins + `builtin:plugin-author`, out-of-repo multimodal attachments) + Native Terminal CLI + Pure HTTP/SSE API backend.
+- **`v0.4.x` (Current Release)**: Full pure-Rust kernel (`gix` ledger, three-light gate, read-only source engine, 3 LLM protocols, Prompt Cache + `/compact`, standard Plugins + `builtin:plugin-author`, out-of-repo multimodal attachments) + Native Terminal CLI + Pure HTTP/SSE API backend.
 - **Next (Demand-Driven, Keeping the Core Thin)**:
   - `v0.4a`: Read-only Subagent context isolation (`ToolAccess::ReadOnly`, zero branch/main write authority) for heavy textbook synthesis and cross-model red-teaming.
   - `v0.4b`: Standard `.mcp.json` MCP client for external deterministic PDF/OCR parsers, literature tools, and specialty calculators.
