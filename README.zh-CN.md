@@ -6,6 +6,7 @@
 [![Version](https://img.shields.io/badge/release-v0.4.1-brightgreen.svg)](https://github.com/wangjirong670/Clinical-OS/releases)
 [![Rust](https://img.shields.io/badge/Rust-2021%20Single%20Binary-orange.svg)](Cargo.toml)
 [![CI](https://github.com/wangjirong670/Clinical-OS/actions/workflows/ci.yml/badge.svg)](https://github.com/wangjirong670/Clinical-OS/actions/workflows/ci.yml)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25309305.svg)](https://doi.org/10.5281/zenodo.25309305)
 
 [English](README.md) · [最高宪章（`AGENTS.md`）](AGENTS.md) · [系统不变量（`INVARIANTS.md`）](INVARIANTS.md) · [贡献与商业双许可说明](CONTRIBUTING.md)
 
@@ -182,3 +183,19 @@ Copyright (C) 2026 **wangjirong670**。
 如果医院、医疗软件厂商或企业希望在闭源商业产品或专有平台中集成、分发或托管 Clinical-OS 而免除 AGPL-3.0 开源义务，请联系版权持有人（`wangjirong670`）获取商业授权。
 
 向核心仓库提交 PR 前请先阅读 [`CONTRIBUTING.md`](CONTRIBUTING.md) 中的贡献者双许可归属声明。
+
+---
+
+## 学术引用（Citation）
+
+如果在论文或技术报告中引用 Clinical-OS 及其三条系统不变量，请使用 [Zenodo 永久 DOI](https://doi.org/10.5281/zenodo.25309305) 或点击仓库右侧 **Cite this repository**（[`CITATION.cff`](CITATION.cff)）：
+
+```bibtex
+@software{wangjirong670_clinical_os,
+  author  = {wangjirong670},
+  title   = {Clinical-OS: An AI-Native Clinical Operating System},
+  year    = {2026},
+  doi     = {10.5281/zenodo.25309305},
+  url     = {https://github.com/wangjirong670/Clinical-OS}
+}
+```
