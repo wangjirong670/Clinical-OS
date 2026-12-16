@@ -5,6 +5,7 @@
 [![License: AGPL-3.0-only](https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg)](LICENSE)
 [![Version](https://img.shields.io/badge/release-v0.4.0-brightgreen.svg)](Cargo.toml)
 [![Rust](https://img.shields.io/badge/Rust-2021%20Single%20Binary-orange.svg)](Cargo.toml)
+[![CI](https://github.com/wangjirong670/Clinical-OS/actions/workflows/ci.yml/badge.svg)](https://github.com/wangjirong670/Clinical-OS/actions/workflows/ci.yml)
 
 [English](README.md) · [最高宪章（`AGENTS.md`）](AGENTS.md) · [系统不变量（`INVARIANTS.md`）](INVARIANTS.md) · [贡献与商业双许可说明](CONTRIBUTING.md)
 
