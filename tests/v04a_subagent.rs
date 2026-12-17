@@ -1266,39 +1266,50 @@ async fn subagent_bounds_oversized_output_and_reports_upstream_errors() {
     assert!(err_msg.contains("tool_rounds=0"), "{err_msg}");
 }
 
-fn spawn_local_401_provider_server(expected_bearer: &'static str) -> u16 {
-    use std::io::{Read, Write};
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+async fn spawn_local_401_provider_server(expected_bearer: &'static str) -> u16 {
+    use axum::http::{HeaderMap, StatusCode};
+    use axum::routing::post;
+    use axum::{Json, Router};
+
+    let expected_header = format!("Bearer {expected_bearer}");
+    let app = Router::new().route(
+        "/v1/chat/completions",
+        post(move |headers: HeaderMap, _body: String| {
+            let expected = expected_header.clone();
+            async move {
+                let got = headers
+                    .get(axum::http::header::AUTHORIZATION)
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or("");
+                if got == expected {
+                    (
+                        StatusCode::UNAUTHORIZED,
+                        Json(json!({
+                            "error": {
+                                "message": "Unauthorized test",
+                                "type": "invalid_request_error"
+                            }
+                        })),
+                    )
+                } else {
+                    (
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        Json(json!({
+                            "error": {
+                                "message": format!("Unexpected Authorization header: {got}"),
+                                "type": "test_error"
+                            }
+                        })),
+                    )
+                }
+            }
+        }),
+    );
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
-    let expected_header = format!("authorization: bearer {}", expected_bearer.to_ascii_lowercase());
-    std::thread::spawn(move || {
-        for incoming in listener.incoming().take(8) {
-            let Ok(mut stream) = incoming else {
-                break;
-            };
-            let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
-            let mut buf = [0u8; 4096];
-            let n = stream.read(&mut buf).unwrap_or(0);
-            let req_lower = String::from_utf8_lossy(&buf[..n]).to_ascii_lowercase();
-            let (status_line, body) = if req_lower.contains(&expected_header) {
-                (
-                    "HTTP/1.1 401 Unauthorized",
-                    r#"{"error":{"message":"Unauthorized test","type":"invalid_request_error"}}"#,
-                )
-            } else {
-                (
-                    "HTTP/1.1 500 Internal Server Error",
-                    r#"{"error":{"message":"Missing expected dotenv bearer header","type":"test_error"}}"#,
-                )
-            };
-            let resp = format!(
-                "{status_line}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-                body.len(),
-                body
-            );
-            let _ = stream.write_all(resp.as_bytes());
-            let _ = stream.flush();
-        }
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
     });
     port
 }
@@ -1318,7 +1329,7 @@ async fn model_profile_keys_resolve_from_data_dir_dotenv() {
     )
     .unwrap();
 
-    let port = spawn_local_401_provider_server(key_val);
+    let port = spawn_local_401_provider_server(key_val).await;
     let mut cfg = AppConfig {
         provider: ProviderKind::Mock,
         model: "main-model".to_string(),
