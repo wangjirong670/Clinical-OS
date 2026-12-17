@@ -1,14 +1,17 @@
 name: Release Binaries
 
 on:
-  release:
-    types: [published]
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing Git tag / Release to attach prebuilt binaries to (e.g. v0.4.0)"
+        description: "Existing Git tag & Draft Release to attach prebuilt binaries to (e.g. v0.5.0)"
         required: true
         type: string
+      publish:
+        description: "Publish draft release after all binaries upload (required for immutable releases)"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -37,12 +40,7 @@ jobs:
         id: meta
         shell: bash
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            TAG="${{ github.event.inputs.tag }}"
-          else
-            TAG="${{ github.event.release.tag_name }}"
-          fi
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "tag=${{ github.event.inputs.tag }}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v7
         with:
@@ -81,3 +79,16 @@ jobs:
         shell: bash
         run: |
           gh release upload "${{ steps.meta.outputs.tag }}" dist/clinical-os-* --clobber
+
+  publish:
+    name: Publish Immutable Release
+    needs: build
+    if: ${{ github.event.inputs.publish == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          gh release edit "${{ github.event.inputs.tag }}" --draft=false --latest
