@@ -4,6 +4,24 @@ All notable changes to **Clinical-OS** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-17
+
+### Added
+- **Read-Only Subagent Isolation (`src/tools/subagent.rs`, `tests/v04a_subagent.rs`)**:
+  - Single synchronous `subagent` primitive executing in an isolated empty history with dual enforcement (`ToolRegistry::read_only_for_context` + `ToolExecutor::new_read_only`), physically excluding branch writes, `plugin_author`, recursive `subagent`, and `MainGate`.
+  - Backward-compatible `model_profiles` in `config.json` (with `[REDACTED]` debug masking and `.env` key fallback) for heterogeneous cross-model red-teaming and heavy reference synthesis without mutating the main session's Prompt Cache static prefix.
+  - Per-tool timeout hook (`Tool::timeout`, 300s default for subagents), child cancellation token propagation, and bounded 24 KiB UTF-8 output truncation with explicit `truncated` / byte metadata.
+- **Thin Pure-Rust Standard MCP Client (`src/mcp/*`, `tests/v04b_mcp.rs`)**:
+  - Zero heavyweight MCP framework dependencies (zero new external crates added to `Cargo.lock`).
+  - Stable discovery of global (`<data_dir>/.mcp.json`) and plugin (`<plugin_root>/.mcp.json`) servers with `${ENV_VAR}` and `${CLAUDE_PLUGIN_ROOT}` expansion, per-server error isolation, and secret redaction.
+  - Cross-platform zero-orphan child process containment: Windows Job Object (`KILL_ON_JOB_CLOSE`, suspended-create assignment) and Unix process group (`setpgid` + Linux `PR_SET_PDEATHSIG`), plus bounded 8 MiB Stdio framing and transparent crash reconnection.
+  - Streamable HTTP transport reusing `reqwest` + `eventsource-stream` with `Mcp-Session-Id` lifecycle, JSON/SSE handling, and bounded handshake backoff on `429/502/503/504`.
+  - Out-of-repo spill (`<data_dir>/mcp_outputs/<sha256>.*`) for oversized text (>16 KiB) and decoded images, re-readable via existing `read_attachment` / `view_image`; MCP outputs are strictly observation-only and never grant 🟢 `PASS`.
+  - Session-snapshotted MCP tool lists (preserving Prompt Cache static prefixes), read-only MCP tool filtering for subagents (`annotations.readOnlyHint == true` or `"read_only": true`), `plugin_author` hard block on `.mcp.json` writes, `/mcp [reload]` REPL command, `clinical-os mcp [--json]` 0-LLM subcommand, and `mcp_servers` summary in `GET /api/workspace/status`.
+
+### Changed
+- Expanded automated test coverage to **224 passing tests** across 19 suites (`cargo test --locked`, offline, zero external network required) and `~32k` Rust LOC across 59 files in `src/`.
+
 ## [0.4.2] - 2026-12-17
 
 ### Added

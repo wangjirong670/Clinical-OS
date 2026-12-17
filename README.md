@@ -3,7 +3,7 @@
 **An AI-Native Clinical Operating System Core — built in pure Rust as a UI-agnostic runtime around an immutable Git clinical ledger (`gix`), a deterministic three-light verification gate, and a human confirm-and-record boundary.**
 
 [![License: AGPL-3.0-only](https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/release-v0.4.2-brightgreen.svg)](https://github.com/wangjirong670/Clinical-OS/releases)
+[![Version](https://img.shields.io/badge/release-v0.5.0-brightgreen.svg)](https://github.com/wangjirong670/Clinical-OS/releases)
 [![Rust](https://img.shields.io/badge/Rust-2021%20Single%20Binary-orange.svg)](Cargo.toml)
 [![CI](https://github.com/wangjirong670/Clinical-OS/actions/workflows/ci.yml/badge.svg)](https://github.com/wangjirong670/Clinical-OS/actions/workflows/ci.yml)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25309305.svg)](https://doi.org/10.5281/zenodo.25309305)
@@ -136,7 +136,7 @@ Schematic of the deterministic core verifying a working-branch draft against `ex
 
 ## Internal Exploratory Evaluation (6 Longitudinal Stress Cases)
 
-> **Methodology & Scope Note**: This table summarizes an **author-run internal exploratory stress evaluation**, **not** an independent third-party clinical benchmark. Executed on `2026-12-16` against the same pure-Rust ledger, source, and agent kernel shipped in `v0.4.x`, comparing bare multi-turn chat vs the Clinical-OS full HTTP/SSE stack using `deepseek-flash` (`https://api.deepseek.com/v1`). Outcomes below report deterministic HTTP/CLI status codes, Prompt Cache `read / input` token ratios, and side-by-side manual review by the author. Raw run logs and the copyrighted reference textbook used in T4a are excluded from this public repository; **fully reproducible verification of all deterministic invariants lives in the 195 automated tests (`cargo test --locked`, counted across `src/` + `tests/` as of `v0.4.2`) and `examples/demo-guideline/`.**
+> **Methodology & Scope Note**: This table summarizes an **author-run internal exploratory stress evaluation**, **not** an independent third-party clinical benchmark. Executed on `2026-12-16` against the same pure-Rust ledger, source, and agent kernel shipped in `v0.4.x`–`v0.5.x`, comparing bare multi-turn chat vs the Clinical-OS full HTTP/SSE stack using `deepseek-flash` (`https://api.deepseek.com/v1`). Outcomes below report deterministic HTTP/CLI status codes, Prompt Cache `read / input` token ratios, and side-by-side manual review by the author. Raw run logs and the copyrighted reference textbook used in T4a are excluded from this public repository; **fully reproducible verification of all deterministic invariants lives in the 224 automated tests (`cargo test --locked`, counted across 19 suites in `src/` + `tests/` as of `v0.5.0`) and `examples/demo-guideline/`.**
 
 | Case | Longitudinal Stress Scenario | Observed Kernel Behavior (Clinical-OS) | Prompt Cache (`read / in`) | Observed Contrast (vs Bare Model) |
 |---|---|---|---:|---|
@@ -151,7 +151,7 @@ Schematic of the deterministic core verifying a working-branch draft against `ex
 
 ## Core Architecture
 
-- **Pure-Rust UI-Agnostic Core (`~28k Rust LOC`, 49 files in `src/` as of `v0.4.2`)**: Standalone single binary with zero external `git` binary dependency and zero hidden database lock-in (cases are standard Git repositories; transcripts are append-only out-of-repo JSONL).
+- **Pure-Rust UI-Agnostic Core (`~32k Rust LOC`, 59 files in `src/` as of `v0.5.0`)**: Standalone single binary with zero external `git` binary dependency and zero hidden database lock-in (cases are standard Git repositories; transcripts are append-only out-of-repo JSONL).
 - **Decoupled Frontend & Pure HTTP/SSE JSON API**: The clinician-facing UI form (evolved CLI/TUI, native desktop GUI, or web workstation) is **deliberately undecided and decoupled from core invariants**. Today, Clinical-OS bundles a lightweight **Reference CLI** (streaming REPL, headless `-p`, and 0-LLM subcommands) alongside a pure HTTP/SSE JSON API daemon (`serve --port 0`) so any future frontend can plug in cleanly.
 - **Three Standard Upstream LLM Protocols + Mock**:
   - `openai-chat` (OpenAI Chat Completions & compatible local/cloud servers)
@@ -164,9 +164,11 @@ Schematic of the deterministic core verifying a working-branch draft against `ex
   ├── .claude-plugin/plugin.json   # name, version, description, author
   ├── skills/<skill_id>/SKILL.md   # progressive disclosure via read_skill
   ├── sources/                     # read-only ground truth (plugin:<name>/<rel_path>)
-  └── .mcp.json                    # reserved for external deterministic MCP tools
+  └── .mcp.json                    # external MCP servers (Stdio & Streamable HTTP; human-configured only)
   ```
-  Includes a built-in `builtin:plugin-author` meta-skill with type-level write protection preventing models from hand-editing `sources/`.
+  Includes a built-in `builtin:plugin-author` meta-skill with type-level write protection preventing models from hand-editing `sources/` or `.mcp.json`.
+- **Read-Only Subagent Isolation (`subagent` + `model_profiles`)**: Single synchronous `subagent` primitive running in an isolated context with a type-level read-only tool registry and executor (`ToolAccess::ReadOnly` — physically excludes branch writes, `plugin_author`, recursive `subagent`, and `MainGate`), bounded 24 KiB UTF-8 returns, cancellation propagation, per-tool 300s timeout, and optional `config.json` `model_profiles` for heavy textbook synthesis, multi-year case summaries, and cross-model red-teaming without polluting the main session's Prompt Cache prefix.
+- **Thin Pure-Rust MCP Client (`.mcp.json`)**: Zero heavyweight MCP framework dependencies. Discovers global (`<data_dir>/.mcp.json`) and plugin (`<plugin_root>/.mcp.json`) servers over Stdio (8 MiB bounded framing, cross-platform Windows Job Object / Unix process-group zero-orphan cleanup, transparent crash reconnect) and Streamable HTTP (`Mcp-Session-Id`, SSE/JSON responses, handshake retry). Oversized text/image outputs spill out-of-repo to `<data_dir>/mcp_outputs/<sha256>.*` (re-read via `read_attachment` / `view_image`); **MCP outputs are strictly observation-only and never grant 🟢 `PASS`**.
 - **Optional Human-Only Preference File (`CLINICIAN.md`)**: Read once at startup/session creation into the immutable static prefix (never hot-reloaded mid-session, never writable by models, never stored in clinical case repos).
 
 ---
@@ -213,6 +215,7 @@ Useful REPL slash commands (Tab-completed):
 - `/review` (`/diff`) — run in-memory dry-run diff + three-light verification + quote context
 - `/merge` — inspect the pre-filled proposal card and execute human **Confirm · Record**
 - `/compact` — fold early dialogue into a derived view while preserving full JSONL transcripts
+- `/mcp [reload]` — inspect configured MCP servers/tools or reload `.mcp.json` for new sessions
 
 ### Run the Pure HTTP/SSE JSON API Backend
 ```bash
@@ -228,17 +231,17 @@ cargo run --bin clinical-os -- review --case <CASE_ID> --branch <BRANCH>
 cargo run --bin clinical-os -- merge --case <CASE_ID> --branch <BRANCH> --kind visit --occurred-at 2026-12-17 --subject "Follow-up assessment"
 cargo run --bin clinical-os -- history --case <CASE_ID>
 cargo run --bin clinical-os -- plugins
+cargo run --bin clinical-os -- mcp --json
 ```
 
 ---
 
 ## Roadmap
 
-- **`v0.4.x` (Current Release)**: Full pure-Rust headless kernel (`gix` ledger, three-light gate, read-only source engine, 3 upstream LLM protocols + offline `mock`, Prompt Cache + `/compact`, standard Plugins + `builtin:plugin-author`, out-of-repo multimodal attachments) + pure HTTP/SSE JSON API + lightweight Reference CLI.
-- **Planned Milestones (SemVer, Demand-Driven, Keeping the Core Thin)**:
-  - **`v0.5.0` (Planned)**: Read-only Subagent context isolation (`ToolAccess::ReadOnly`, zero branch/main write authority) for heavy textbook synthesis and cross-model red-teaming.
-  - **`v0.6.0` (Planned)**: Standard `.mcp.json` MCP client for external deterministic PDF/OCR parsers, literature tools, and specialty calculators.
-  - **Open Frontend Exploration**: Final clinician-facing UI form (CLI / GUI / multi-client) remains deliberately unfixed and decoupled over the open HTTP/SSE JSON API.
+- **`v0.5.0` (Current Release)**: Full pure-Rust headless kernel (`gix` ledger, three-light gate, read-only source engine, 3 upstream LLM protocols + offline `mock`, Prompt Cache + `/compact`, standard Plugins + `builtin:plugin-author`, out-of-repo multimodal attachments), **Read-Only Subagent Isolation** (`subagent` + `model_profiles`), **Standard `.mcp.json` MCP Client** (Stdio & Streamable HTTP, zero-orphan containment, out-of-repo `mcp_outputs/` spill), pure HTTP/SSE JSON API, and lightweight Reference CLI.
+- **Next (Demand-Driven, Keeping the Core Thin)**:
+  - **Open Frontend Exploration**: Final clinician-facing UI form (evolved CLI/TUI, native desktop GUI, or multi-client workstation) remains deliberately unfixed and decoupled over the open HTTP/SSE JSON API.
+  - **Specialty Plugin & MCP Ecosystem**: Portable community specialty Plugins (`SKILL.md` + read-only `sources/` + external deterministic `.mcp.json` parsers/calculators) while keeping the Rust kernel permanently specialty-agnostic.
 
 ---
 

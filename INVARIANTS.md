@@ -82,8 +82,8 @@ Authority follows **Git branch boundaries**, never static format locks imposed o
   - Manifest: `.claude-plugin/plugin.json` (minimal fields: `name`, `version`, `description`, `author`);
   - Skills: `skills/<name>/SKILL.md` (lenient frontmatter parsing with progressive disclosure: only a short, stably sorted index enters the static prefix; bodies load on demand via `read_skill`);
   - Ground truth: `sources/` auto-mounts read-only as `plugin:<name>/<rel_path>`;
-  - External tools: `.mcp.json` reserved for external deterministic MCP servers (planned `v0.6.0`).
-- **Built-in `builtin:plugin-author` meta-skill**: Enables creating or updating plugins via the type-guarded `plugin_author` tool. **Hard red line**: `write_file` refuses any write into `sources/`; ground-truth text entering `sources/` must go through `import_source`, which performs a byte-exact copy from disk and anchors its `sha256`.
+  - External tools: `.mcp.json` mounts external MCP servers (Stdio and Streamable HTTP); oversized outputs spill to out-of-repo `mcp_outputs/` and **never enter `sources/` or the `verify_quote` 🟢 `PASS` domain**.
+- **Built-in `builtin:plugin-author` meta-skill**: Enables creating or updating plugins via the type-guarded `plugin_author` tool. **Hard red line**: `write_file` refuses any write into `sources/` or `.mcp.json`; ground-truth text entering `sources/` must go through `import_source`, which performs a byte-exact copy from disk and anchors its `sha256`, while `.mcp.json` is strictly human-configured.
 - **Optional human-only preference file (`CLINICIAN.md`)**: A single optional Markdown file at the data-dir root (**human-written, model read-only**, preferences only — never patient facts). Snapshotted once into the immutable static prefix at startup/session creation; hot-reloading mid-session and model auto-writes are forbidden.
 
 ### D. Long-Horizon Agent Loop & Prompt Cache Discipline
@@ -96,15 +96,15 @@ Authority follows **Git branch boundaries**, never static format locks imposed o
 
 ## 3. Current Shape & Explicit Non-Goals
 
-### Current Runtime Shape (`v0.4.x`)
-- **Pure-Rust UI-agnostic core single binary**: Core engine (`ledger` / `source` / `agent` / `provider` / `plugins` / `tools` / `engine`) + pure HTTP/SSE JSON API daemon (`serve --port 0`) + lightweight Reference CLI (streaming inline REPL, headless `-p`, 0-LLM deterministic subcommands). The final clinician-facing frontend form (CLI / GUI / multi-client) remains intentionally unfixed, explicitly a non-invariant, and cleanly decoupled over open protocols.
+### Current Runtime Shape (`v0.5.x`)
+- **Pure-Rust UI-agnostic core single binary**: Core engine (`ledger` / `source` / `agent` / `provider` / `plugins` / `tools` / `mcp` / `engine`) + read-only `subagent` isolation (`ToolAccess::ReadOnly` + `model_profiles`) + thin `.mcp.json` MCP client (Stdio & Streamable HTTP with OS-level process containment and out-of-repo `mcp_outputs/` spill) + pure HTTP/SSE JSON API daemon (`serve --port 0`) + lightweight Reference CLI (streaming inline REPL, headless `-p`, 0-LLM deterministic subcommands). The final clinician-facing frontend form (CLI / GUI / multi-client) remains intentionally unfixed, explicitly a non-invariant, and cleanly decoupled over open protocols.
 - **Upstream LLM protocols + offline mock**: `openai-chat`, `openai-responses`, and `anthropic-messages`, plus a deterministic offline `mock` test provider.
 
 ### Explicit Non-Goals (Guardrails Against Paradigm Drift)
 The following features from general-purpose coding agents or legacy platforms conflict with clinical authority boundaries or bloat the kernel and are **excluded from the Clinical-OS core**:
 1. **Automatic cross-session memory distillation**: Silently creates an unverified shadow clinical memory bypassing `main` and deterministic verification. Durable clinical truth lives solely in immutable `main`, in-place read-only sources, and out-of-repo read-only transcripts.
 2. **Shell command approval sandboxes / execpolicy**: Clinical-OS enforces authority via branch isolation and `MainGate` rather than layering a shell-execution approval engine.
-3. **Heavyweight event-hook engines**: Specialty extension relies strictly on standard Plugins (`SKILL.md` + `sources/` + planned `.mcp.json`).
+3. **Heavyweight event-hook engines**: Specialty extension relies strictly on standard Plugins (`SKILL.md` + `sources/` + `.mcp.json`).
 4. **App-store metadata, telemetry, cloud-hosted session sync, or biometric/PKI signatures**: Outside the local-first, single-binary research scope and Confirm · Record boundary.
 5. **Keyword-based Skill auto-routing**: Skill discovery and invocation belong to the model reading the short summary index — never static keyword triggers.
 6. **Separate Checkpoint/Rewind, TodoWrite, or Plan Mode subsystems**: Working-branch Git commits and out-of-repo transcript recovery already cover iteration cleanly without duplicate abstractions.

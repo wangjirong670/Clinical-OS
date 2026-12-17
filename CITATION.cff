@@ -17,7 +17,8 @@ keywords:
   - gitoxide
   - deterministic-verification
   - immutable-ledger
+  - mcp
 license: "AGPL-3.0-only"
 doi: "10.5281/zenodo.25309305"
-version: "0.4.2"
+version: "0.5.0"
 date-released: "2026-12-17"

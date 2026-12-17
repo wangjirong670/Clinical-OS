@@ -82,8 +82,8 @@
   - 清单：`.claude-plugin/plugin.json`（最小字段：`name` / `version` / `description` / `author`）；
   - 技能：`skills/<name>/SKILL.md`（frontmatter 宽容解析，采用渐进式披露：前缀仅放稳定排序的极短摘要索引，正文通过 `read_skill` 按需加载）；
   - 真源：`sources/` 作为插件约定只读目录自动挂载为 `plugin:<name>/<rel_path>`；
-  - 外部工具：预留 `.mcp.json`（规划于 `v0.6.0` 对接外部确定性 MCP 工具）。
-- **内置 `builtin:plugin-author` 元技能**：支持通过类型级防篡改工具 `plugin_author` 制作或更新插件；**硬红线**：`write_file` 禁止写入 `sources/`，放入 `sources/` 用于验真的原文只能经 `import_source` 原样逐字节复制并锚定 `sha256`。
+  - 外部工具：`.mcp.json` 已接入标准 MCP 客户端（支持 Stdio 与 Streamable HTTP）；超大输出落盘仓外 `mcp_outputs/`，**绝不进入 `sources/` 与 `verify_quote` 🟢 绿灯域**。
+- **内置 `builtin:plugin-author` 元技能**：支持通过类型级防篡改工具 `plugin_author` 制作或更新插件；**硬红线**：`write_file` 禁止写入 `sources/` 与 `.mcp.json`——放入 `sources/` 用于验真的原文只能经 `import_source` 原样逐字节复制并锚定 `sha256`，`.mcp.json` 仅允许人类手工配置。
 - **医生个人偏好单文件（`CLINICIAN.md`）**：数据目录根允许放一个**可选、纯人写、模型只读**的 Markdown 偏好文件（仅写个人偏好，不写患者事实）。仅在进程启动或新会话创建时快照进静态前缀，会话中途禁止热重载以免破坏 Prompt Cache，严禁模型自动写入。
 
 ### D. 长程 Agent 循环与 Prompt Cache 纪律
@@ -96,15 +96,15 @@
 
 ## 三、工程形态与「明确不抄清单」
 
-### 当前形态（`v0.4.x`）
-- **纯 Rust 前端无关内核单二进制**：核心引擎（`ledger` / `source` / `agent` / `provider` / `plugins` / `tools` / `engine`）+ 纯 HTTP/SSE JSON API 后端（`serve --port 0`）+ 轻量参考 CLI 入口（流式内联 REPL、无头 `-p`、0-LLM 确定性原子子命令）。最终前端形态（CLI / GUI / 多端客户端）尚未定型，严格属于非不变量并经由开放协议与核心解耦。
+### 当前形态（`v0.5.x`）
+- **纯 Rust 前端无关内核单二进制**：核心引擎（`ledger` / `source` / `agent` / `provider` / `plugins` / `tools` / `mcp` / `engine`）+ 只读 `subagent` 上下文隔离（`ToolAccess::ReadOnly` 与 `model_profiles`）+ 极薄 `.mcp.json` MCP 客户端（Stdio / Streamable HTTP、系统级防孤儿进程管理、仓外 `mcp_outputs/` 落盘）+ 纯 HTTP/SSE JSON API 后端（`serve --port 0`）+ 轻量参考 CLI 入口（流式内联 REPL、无头 `-p`、0-LLM 确定性原子子命令）。最终前端形态（CLI / GUI / 多端客户端）尚未定型，严格属于非不变量并经由开放协议与核心解耦。
 - **三大标准上游 LLM 协议 + 本地 Mock**：`openai-chat`（OpenAI Chat Completions）、`openai-responses`（OpenAI Responses API）、`anthropic-messages`（Anthropic Messages API），外加本地离线确定性测试 Provider `mock`。
 
 ### 明确不抄清单（防跑偏护栏）
 以下通用代码 Agent 或传统平台机制违背临床权责边界或过度复杂，**禁止引入 Clinical-OS 内核**：
 1. **自动提炼跨会话记忆**：会绕开 `main` 与验真偷偷造出“野生临床记忆层”污染事实真相；临床事实唯一跨会话持久化载体只能是不可变 `main` 账本 + 原址只读源 + 仓外只读 Transcript。
 2. **Shell 命令审批沙箱 / execpolicy**：Clinical-OS 的权限边界已是类型级工作分支隔离 + `MainGate`，不叠床架屋造第二套审批。
-3. **重型 Hooks 全事件引擎**：专科扩展只靠标准 Plugin（`SKILL.md` + `sources/` + 规划 `.mcp.json`）。
+3. **重型 Hooks 全事件引擎**：专科扩展只靠标准 Plugin（`SKILL.md` + `sources/` + `.mcp.json`）。
 4. **应用商店元数据 / 遥测 Telemetry / 云端托管会话 / 生物签名**：越出本地优先、单二进制研究定位与「确认·留痕」边界。
 5. **关键词自动路由触发 Skill**：Skill 发现与调用完全交由模型读极短摘要索引自主决定，严禁写死关键词规则。
 6. **独立 Checkpoint/Rewind、TodoWrite、Plan Mode**：工作分支提交历史与仓外 Transcript 恢复已天然覆盖，不另造概念。
