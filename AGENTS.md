@@ -1,52 +1,54 @@
-# Clinical-OS · AGENTS.md（最高宪章与第一性原理）
+# Clinical-OS · AGENTS.md (First Principles & Architectural Charter)
 
-> **定位**：本文件是 Clinical-OS 仓库的最高公理与范式边界，位于 [`INVARIANTS.md`](INVARIANTS.md) 之上。任何进仓协作、审查或编码的开发者与 AI Agent，在设计、评审与写代码前必须先过下面三条尺子；凡与本文件冲突的旧范式习惯或补丁方案，**直接一票否决**。
+[简体中文](AGENTS.zh-CN.md) · [README](README.md) · [Invariants (`INVARIANTS.md`)](INVARIANTS.md)
 
----
-
-## 一、三条第一性原理
-
-### 1. 智能水电化（要素供给）
-推理智能已转变为按量结算的标准化公用事业，能力单调增强、边际成本单调递减。架构必须顺应这一斜率，用廉价动态算力替代人工静态规则，杜绝编写随底模迭代而迅速贬值的“天花板代码”。
-
-### 2. 人机带宽倒置（主客分工）
-人类受限于极短上下文、高波动注意力、低检索带宽与生理休眠，在纯信息处理与高维推理上已系统性落后于人工智能大模型。架构必须终止“低带宽规训高带宽”的逆向控制，把核心认知与调度交还人工智能运行时，人类退守物理传感、操作执行与权责承载。
-
-### 3. 生产关系原生重构（范式边界）
-为迁就旧生产力而生的流程规训、防呆机制与数据形态，天生排斥新生产力，强行拼装只会制造结构性内耗。彻底停止对旧架构的渐进改良与补丁兼容，直接以新生产力为原点重写极薄运行时、上游标准件与客观验证闭环。
-
-**总纲**：**以廉价递增的人工智能算力为认知主体，清退针对人类局限设计的静态规训，按新生产力原生重建运行时与数据底座。**
-
-### 范式参考锚点（反旧范式漂移）
-- 凡涉及 Agent 循环、工具抽象、配置与会话、Plugin 扩展与终端/多端分离架构，一律对标现代 AI-Native Agent 运行时与开放上游协议（极简正交原语、纯 Rust 核心引擎、CLI/纯 API 后端分离、标准 Plugin 与 MCP 约定），严禁滑回传统软件工程或传统医疗软件（HIS/EMR）的静态表单与瀑布流惯性。
-- 任何偏离通用 Agent 范式的有意识分叉，仅允许发生在 [`INVARIANTS.md`](INVARIANTS.md) 所规定的三条临床不变量与「明确不抄清单」。
+> **Scope**: This document defines the highest-level axioms and paradigm boundaries of Clinical-OS, sitting above [`INVARIANTS.md`](INVARIANTS.md). Every developer and AI agent collaborating on design, review, or implementation must evaluate proposals against the three principles below. Legacy-paradigm habits or bolt-on patches that violate this charter are rejected outright.
 
 ---
 
-## 二、架构裁决尺子（设计、审查与编码前必过）
+## 1. Three First Principles
 
-| 维度 | 原生重构该做的 | 一票否决的旧范式 / 天花板代码 |
+### 1.1 Intelligence as a Utility (Supply Curve)
+Reasoning intelligence has become a metered, standardized utility whose capability increases monotonically while marginal cost declines monotonically. Architecture must ride this slope: replace static human-authored heuristics with dynamic reasoning compute, and refuse to write "ceiling code" that depreciates with every foundation-model generation.
+
+### 1.2 Human-AI Bandwidth Inversion (Division of Labor)
+Humans are constrained by short working memory, fluctuating attention, low retrieval bandwidth, and biological sleep; on pure information processing and high-dimensional synthesis, frontier models systematically outperform humans. Architecture must stop "low-bandwidth throttling of high-bandwidth cognition": return core cognitive orchestration to the AI runtime, while humans focus on **physical sensing** (real clinical encounters and examinations), **operational execution** (real clinical actions), and **accountability** (reviewing and confirming clinical truth).
+
+### 1.3 Native Reconstruction of Production Relations (Paradigm Boundary)
+Workflow locks, foolproofing ceremonies, and rigid data shapes designed to accommodate human limitations inherently resist AI-native productivity. Stop bolting patches onto legacy software; rebuild from scratch around an ultra-thin runtime, open upstream standards, and deterministic objective verification.
+
+**Core Thesis**: **Treat cheap, compounding AI reasoning as the primary cognitive engine, strip away static controls designed for human limitations, and reconstruct the runtime and data foundation natively.**
+
+### Paradigm Anchor (Guarding Against Legacy Drift)
+- For agent loops, tool primitives, configuration/sessions, plugin extensibility, and core/client separation, align with modern AI-native agent runtimes and open upstream protocols (minimal orthogonal primitives, pure-Rust core engine, decoupled API backend, standard plugins and MCP conventions) — never slide back into traditional HIS/EMR static forms or waterfall pipelines.
+- Any deliberate divergence from general-purpose agent runtimes is permitted **only** for the three clinical invariants and the explicit non-goals defined in [`INVARIANTS.md`](INVARIANTS.md).
+
+---
+
+## 2. Architectural Review Yardstick
+
+| Dimension | AI-Native Reconstruction (Do) | Legacy / Ceiling Code (Veto) |
 |---|---|---|
-| **要素供给（原理 1）** | 顺着底模能力斜率搭平台：把复杂推理、临床关联与动态调度交由模型自身随代际自动变强 | 关键词路由、意图分类器、硬编码症状树、三段瀑布流、随底模迭代即刻贬值的静态临床规则 |
-| **主客分工（原理 2）** | 给人工智能开放、无枷锁的认知与工作空间；**只给模型造正交原语工具与类型级权限硬边界**，把工具如何选择、组合与调度完全交由模型自主决策；人类聚焦**物理传感**（真实面诊/查体）、**操作执行**（实际诊疗动作）与**权责承载**（对客观事实定稿确权归责） | 用人类思维习惯规训人工智能：强制固定草稿模板、防呆式流程锁、替模型限定思考/工具调用步数或目录格式；**在 System Prompt 或工具 `description` 中塞保姆式流程规则与调用顺序说教**（如“先调 A 再调 B”“做 X 前务必做 Y”） |
-| **范式边界（原理 3）** | **极薄运行时** + **上游标准件**（纯 Rust `gix`、标准大模型协议，不造私有黑盒）+ **客观验证闭环**（只做确定性事实校验与算术复核，绝不装作医学专家审推理） | 私有封闭数据格式、旧系统渐进打补丁兼容、用正则/关键词或子串硬匹配冒充临床审查 |
+| **Supply Curve (Principle 1)** | Ride the model capability slope: delegate complex reasoning, clinical correlation, and dynamic orchestration to the model so it improves automatically across generations | Keyword routers, intent classifiers, hardcoded symptom trees, 3-stage waterfalls, static clinical rules that rot with every model upgrade |
+| **Division of Labor (Principle 2)** | Give the AI runtime an open, unshackled cognitive workspace; **provide only orthogonal primitive tools and type-level authority boundaries**, leaving tool selection and sequencing entirely to the model; keep humans focused on physical sensing, execution, and accountability | Constraining AI with human habits: forced draft templates, foolproof workflow locks, arbitrary step/format caps, or **babysitting sequence rules in System Prompts or tool `description`s** (e.g., "always call A before B") |
+| **Paradigm Boundary (Principle 3)** | **Ultra-thin runtime** + **open upstream standards** (pure-Rust `gix`, standard LLM protocols, no closed black boxes) + **objective verification loop** (deterministic fact checking and arithmetic only — never pretending to audit medical reasoning) | Proprietary closed formats, incremental HIS/EMR bolt-on patches, regex/keyword matching masquerading as clinical verification |
 
 ---
 
-## 三、施工红线与核心约束
+## 3. Non-Negotiable Engineering Red Lines
 
-完整架构条款以 [`INVARIANTS.md`](INVARIANTS.md) 为唯一真源，此处浓缩最核心的红线：
+Full normative terms live in [`INVARIANTS.md`](INVARIANTS.md); the core red lines are summarized here:
 
-1. **不变量 1 · 模型写不到事实**：权限跟分支走——模型在类型系统层面写不到 `refs/heads/main`（`BranchHandle` 与 `MainGate` 严格物理隔离）；工作分支内 100% 开放，不塞私有正文语法或表单枷锁；全系统唯一不可回滚动作 = 人类经 `MainGate` 双父合入 `main`。
-2. **不变量 2 · 确定性验真三灯门禁**：只有确定性代码判 `PASS / UNVERIFIED / FAIL`（绝不用正则/关键词猜正文，绝不做激进标点/全半角归一化）；**🔴 FAIL 硬阻断**、**🟡 UNVERIFIED 绝不 fail-open**（缺源/哈希变更须人类勾选知情强合；0 项纯临床记录诚实记 `UNVERIFIED` 但免打勾防黄灯疲劳）、**🟢 PASS 放行**；校验报告存 `gix notes`（`refs/notes/clinical-verify`）绑定 Commit SHA，零污染病历文件树。
-3. **不变量 3 · 确认·留痕与会计三分法**：本开源探索研究阶段**严禁使用“实名签核”或“电子签名”**，统一称「**确认·留痕**（Confirm · Record）」；双父合入 `main` 采用会计三分法（`visit` 正常演化 / `estimate-change` 估计变更 / `correction` 红字冲正永久保留旧记录），并显式分离临床业务发生时间与过账时间。
-4. **存储、专科插件与缓存地基**：病例仓由纯 Rust `gix`（零网络裁剪、纯 ODB + 内存覆盖层干跑）驱动；完整对话、思考流与工具轨迹存仓外 `jsonl`（按仓内稳定 ID 索引，绝不入病历树）；内核永久专科无关，专科只读源/Skill/工具统一下沉为标准 Plugin（`.claude-plugin/plugin.json` + `skills/` + `sources/`，`sources/` 真源严禁模型手改；多模态原图与对话附件绝不直接判绿灯）；严守 Prompt Cache 静态前缀律、阶梯式压缩（摘要仅作派生视图）与「严禁自动提炼野生临床记忆绕开 `main`」红线。
-5. **工程形态与安全边界**：纯 Rust 无头核心引擎 + 纯 HTTP/SSE JSON API 后端（`serve --port 0`）+ 当前阶段轻量参考 CLI（最终面向临床的前端形态——无论是 CLI 还是独立 GUI——均尚未定型，严格与核心通过开放协议解耦，核心仓不耦合前端构建链）；LLM 接入统一三大标准协议（OpenAI Chat Completions / OpenAI Responses / Anthropic Messages）；评测严禁关键词或正则判分；严禁提交 `.env`、明文密钥、受版权保护的教材全文或真实患者隐私数据。
-6. **反过度工程刹车线（极薄运行时铁律）**：宁薄勿厚。不为虚构的极端对抗场景堆砌过度防御代码，只解决真实使用暴露的故障与明确违背不变量的缺陷。
-7. **只造工具，不设行为规则（内核反软规训铁律）**：权限与安全红线一律靠**类型系统与确定性代码硬隔离**（`BranchHandle` / `MainGate`、`sources/` 只读），不靠口头提醒维持。内核层（代码、System Prompt、工具 `description`）只提供正交原语工具并客观陈述参数/返回契约与物理红线，严禁编写静态流程锁或调用顺序说教。专科诊疗方法论与医生个人偏好仅归可选外置层（Plugin `SKILL.md` 与纯人写 `CLINICIAN.md`），由人按需挂载、由模型自主参考。
+1. **Invariant 1 · Models Never Write Clinical Truth**: Authority follows Git branches — models are prevented at the Rust type-system level from writing `refs/heads/main` (`BranchHandle` vs `MainGate`). Working branches are 100% open with zero private syntax or form locks. The sole irreversible action in the system is a human-confirmed dual-parent `MainGate` merge into `main`.
+2. **Invariant 2 · Deterministic Three-Light Verification Gate**: Only deterministic code judges `PASS / UNVERIFIED / FAIL` (never regex/keyword heuristics over free text; never aggressive punctuation or full/half-width normalization). **🔴 `FAIL` hard-blocks** (`HTTP 422`); **🟡 `UNVERIFIED` never fails open** (missing/modified/stale sources require explicit human acknowledgement; pure clinical notes with 0 checks honestly record `UNVERIFIED` without checkbox fatigue); **🟢 `PASS` passes** with automatic surrounding context. Reports attach via `gix` notes (`refs/notes/clinical-verify`) bound to Commit SHAs with zero file-tree pollution.
+3. **Invariant 3 · Confirm · Record & Accounting Trichotomy**: During this open-source research stage, **never claim "legal electronic signature" or "clinical sign-off"**; use **Confirm · Record** uniformly. Dual-parent posting into `main` follows accounting trichotomy (`visit` / `estimate-change` / `correction` red-ink reversal preserving original history permanently) and separates clinical occurrence time (`Occurred-At`) from posting time.
+4. **Storage, Specialty Plugins & Cache Discipline**: Cases are driven by pure-Rust `gix` (zero network features on `gix`, pure ODB + in-memory overlay dry-run). Full dialogue, reasoning traces, and raw tool trajectories live in out-of-repo append-only `jsonl` indexed by stable repo IDs (never polluting case trees). The kernel stays permanently specialty-agnostic; specialty skills and read-only ground truth live in standard Plugins (`.claude-plugin/plugin.json` + `skills/` + `sources/`; models are blocked at tool level from editing `sources/`; multimodal images never grant 🟢 `PASS`). Enforce Prompt Cache static-prefix discipline, derived-view `/compact` folding, and **never synthesize uncontrolled cross-session clinical memory bypassing `main`**.
+5. **Runtime Shape & Security Boundaries**: Pure-Rust headless core engine + pure HTTP/SSE JSON API daemon (`serve --port 0`) + lightweight Reference CLI (the final clinician-facing frontend — whether CLI, desktop GUI, or multi-client — remains intentionally unfixed and decoupled over open protocols; the core repository does not couple a frontend build chain). Upstream LLM access standardizes on three protocols (`openai-chat`, `openai-responses`, `anthropic-messages`) plus offline `mock`. Never score evaluations with keyword/regex matchers. Never commit `.env`, plaintext secrets, copyrighted textbook dumps, or real patient PHI/PII.
+6. **Anti-Overengineering Brake (Keep It Thin)**: Stay lean. Do not pile up speculative defensive layers for hypothetical adversarial threat models; fix real observed defects and invariant violations only.
+7. **Build Tools, Not Behavioral Rules (Anti-Soft-Control)**: Enforce authority and safety strictly through **types and deterministic code** (`BranchHandle` / `MainGate`, read-only `sources/`), not verbal reminders. The kernel (code, System Prompt, tool `description`s) exposes orthogonal primitives and states parameter/return contracts and hard red lines objectively — never embedding workflow locks or step-by-step choreography. Specialty methodology and personal preferences belong strictly in optional external layers (Plugin `SKILL.md` and human-authored `CLINICIAN.md`).
 
-## 文档阅读顺序
-1. **[`README.md`](README.md)** / **[`README.zh-CN.md`](README.zh-CN.md)** —— 项目定位、架构总览、实证结果与快速上手。
-2. **`AGENTS.md`（本文件）** —— 最高第一性原理、架构裁决尺子与施工红线。
-3. **[`INVARIANTS.md`](INVARIANTS.md)** —— 三条系统不变量、存储/插件/缓存架构规范与「明确不抄清单」。
-4. **[`CONTRIBUTING.md`](CONTRIBUTING.md)** —— 贡献门槛与 AGPL-3.0 / 商业双许可归属声明。
+## Reading Order
+1. **[`README.md`](README.md)** / **[`README.zh-CN.md`](README.zh-CN.md)** — Positioning, architecture overview, exploratory evaluation, and quick start.
+2. **`AGENTS.md` (this file)** / **[`AGENTS.zh-CN.md`](AGENTS.zh-CN.md)** — First principles, architectural review yardstick, and engineering red lines.
+3. **[`INVARIANTS.md`](INVARIANTS.md)** / **[`INVARIANTS.zh-CN.md`](INVARIANTS.zh-CN.md)** — Normative specification of the three invariants, storage/plugin/cache foundation, and explicit non-goals.
+4. **[`CONTRIBUTING.md`](CONTRIBUTING.md)** — Contribution standards and AGPL-3.0 / commercial dual-licensing terms.
