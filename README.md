@@ -46,7 +46,7 @@ flowchart LR
 ```
 
 ### 1. Models Never Write Clinical Truth (`BranchHandle` vs `MainGate`)
-- **Type-level authority separation**: Every case is a standard Git repository driven natively in-process by pure-Rust [`gix`](https://github.com/GitoxideLabs/gitoxide) (zero network features, zero external `git` CLI, pure ODB + in-memory dry-run overlay).
+- **Type-level authority separation**: Every case is a standard Git repository driven natively in-process by pure-Rust [`gix`](https://github.com/GitoxideLabs/gitoxide) (the `gix` dependency itself is built with zero network features and uses zero external `git` CLI; pure ODB + in-memory dry-run overlay — the zero-network claim scopes to the `gix` dependency only, not the whole system, whose HTTP/SSE API and LLM providers do use the network).
 - The AI runtime only ever receives a `BranchHandle` — **it is structurally impossible in Rust's type system for any model tool to write `refs/heads/main`**.
 - Working branches are **100% open** (no forced JSON templates, no proprietary note syntax, no step limits). The only irreversible action in the entire system is a human-confirmed `MainGate` merge into `main`.
 
@@ -59,7 +59,7 @@ flowchart LR
 - **Zero file-tree pollution**: Verification reports attach to Commit SHAs via native `gix` notes (`refs/notes/clinical-verify`).
 
 ### 3. Human Confirm · Record & Accounting Trichotomy
-- **AI drafts, human signs off**: The runtime prepares high-signal diffs, verification cards, and pre-filled merge proposals; the clinician reviews and executes **Confirm · Record**.
+- **AI drafts, human confirms and records**: The runtime prepares high-signal diffs, verification cards, and pre-filled merge proposals; the clinician reviews and executes **Confirm · Record**.
 - **Dual-parent immutable posting**: `MainGate` advances `refs/heads/main` with a mandatory dual-parent merge commit guarded by `gix` CAS reference locks (`PreviousValue::MustExistAndMatch`).
 - **Accounting trichotomy (modeled on IAS 8 / CAS 28)**:
   - `visit` — normal clinical occurrence or natural disease evolution;
@@ -96,11 +96,11 @@ Evaluated on the same pure-Rust ledger, read-only source, and agent kernel shipp
 
 - **Pure-Rust UI-Agnostic Core (`~28k LOC`)**: Standalone single binary with zero external `git` binary dependency and zero hidden database lock-in (cases are standard Git repositories; transcripts are append-only out-of-repo JSONL).
 - **Decoupled Frontend & Pure HTTP/SSE JSON API**: The clinician-facing UI form (evolved CLI/TUI, native desktop GUI, or web workstation) is **deliberately undecided and decoupled from core invariants**. Today, Clinical-OS bundles a lightweight **Reference CLI** (streaming REPL, headless `-p`, and 0-LLM subcommands) alongside a pure HTTP/SSE JSON API daemon (`serve --port 0`) so any future frontend can plug in cleanly.
-- **Three Standard Upstream LLM Protocols**:
+- **Three Standard Upstream LLM Protocols + Mock**:
   - `openai-chat` (OpenAI Chat Completions & compatible local/cloud servers)
   - `openai-responses` (OpenAI Responses API with `prompt_cache_key`)
   - `anthropic-messages` (Anthropic Messages API with 2–3 stable `cache_control: ephemeral` breakpoints)
-  - `mock` (deterministic offline provider for instant verification)
+  - `mock` (deterministic offline provider for instant verification — a local test provider, not an upstream protocol)
 - **Specialty-Agnostic Standard Plugins**: Zero specialty code in the kernel. Drop in any plugin following the minimal standard layout:
   ```text
   <plugins_dir>/<plugin_id>/
@@ -157,13 +157,13 @@ Useful REPL slash commands (Tab-completed):
 - `/merge` — inspect the pre-filled proposal card and execute human **Confirm · Record**
 - `/compact` — fold early dialogue into a derived view while preserving full JSONL transcripts
 
-### 3. Run the Pure HTTP/SSE JSON API Backend
+### Run the Pure HTTP/SSE JSON API Backend
 ```bash
 # Bind a fixed port (or --port 0 for OS-assigned ephemeral port)
 cargo run --bin clinical-os -- serve --port 3000
 ```
 
-### 4. Zero-LLM Deterministic Subcommands
+### Zero-LLM Deterministic Subcommands
 ```bash
 cargo run --bin clinical-os -- case list
 cargo run --bin clinical-os -- branch list --case <CASE_ID>
