@@ -1266,21 +1266,33 @@ async fn subagent_bounds_oversized_output_and_reports_upstream_errors() {
     assert!(err_msg.contains("tool_rounds=0"), "{err_msg}");
 }
 
-fn spawn_local_401_provider_server() -> u16 {
+fn spawn_local_401_provider_server(expected_bearer: &'static str) -> u16 {
     use std::io::{Read, Write};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
+    let expected_header = format!("authorization: bearer {}", expected_bearer.to_ascii_lowercase());
     std::thread::spawn(move || {
         for incoming in listener.incoming().take(8) {
             let Ok(mut stream) = incoming else {
                 break;
             };
             let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
-            let mut buf = [0u8; 2048];
-            let _ = stream.read(&mut buf);
-            let body = r#"{"error":{"message":"Unauthorized test","type":"invalid_request_error"}}"#;
+            let mut buf = [0u8; 4096];
+            let n = stream.read(&mut buf).unwrap_or(0);
+            let req_lower = String::from_utf8_lossy(&buf[..n]).to_ascii_lowercase();
+            let (status_line, body) = if req_lower.contains(&expected_header) {
+                (
+                    "HTTP/1.1 401 Unauthorized",
+                    r#"{"error":{"message":"Unauthorized test","type":"invalid_request_error"}}"#,
+                )
+            } else {
+                (
+                    "HTTP/1.1 500 Internal Server Error",
+                    r#"{"error":{"message":"Missing expected dotenv bearer header","type":"test_error"}}"#,
+                )
+            };
             let resp = format!(
-                "HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                "{status_line}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                 body.len(),
                 body
             );
@@ -1298,27 +1310,39 @@ async fn model_profile_keys_resolve_from_data_dir_dotenv() {
     fs::create_dir_all(&data_dir).unwrap();
 
     let key_var = "CLINICAL_OS_V04A_DOTENV_PROFILE_KEY";
+    let key_val = "sk-dotenv-only-secret-789";
     std::env::remove_var(key_var);
     fs::write(
         data_dir.join(".env"),
-        format!("{key_var}=sk-dotenv-only-secret-789\n"),
+        format!("{key_var}={key_val}\n"),
     )
     .unwrap();
 
-    let port = spawn_local_401_provider_server();
+    let port = spawn_local_401_provider_server(key_val);
     let mut cfg = AppConfig {
         provider: ProviderKind::Mock,
         model: "main-model".to_string(),
         data_dir: Some(data_dir.clone()),
         ..AppConfig::default()
     };
+    // Non-loopback profile verifies ProviderConfigView & missing-key gating without DNS calls.
+    cfg.model_profiles.insert(
+        "dotenv-remote".to_string(),
+        ModelProfile {
+            provider: ProviderKind::OpenAiChat,
+            base_url: "https://api.example.invalid/v1".to_string(),
+            model: "dotenv-model".to_string(),
+            api_key_env: key_var.to_string(),
+            api_key_override: None,
+            max_tokens: None,
+        },
+    );
+    // Loopback server verifies the dotenv-resolved Bearer token is actually sent over the wire.
     cfg.model_profiles.insert(
         "dotenv-prof".to_string(),
         ModelProfile {
             provider: ProviderKind::OpenAiChat,
-            // Trailing-dot FQDN resolves to loopback while bypassing is_loopback_url,
-            // so the non-local API-key requirement is actually exercised.
-            base_url: format!("http://localhost.:{port}/v1"),
+            base_url: format!("http://127.0.0.1:{port}/v1"),
             model: "dotenv-model".to_string(),
             api_key_env: key_var.to_string(),
             api_key_override: None,
@@ -1327,19 +1351,28 @@ async fn model_profile_keys_resolve_from_data_dir_dotenv() {
     );
 
     let view = ProviderConfigView::from_config(&cfg);
-    assert_eq!(view.model_profiles.len(), 1);
-    assert_eq!(view.model_profiles[0].name, "dotenv-prof");
+    assert_eq!(view.model_profiles.len(), 2);
+    let remote_view = view
+        .model_profiles
+        .iter()
+        .find(|p| p.name == "dotenv-remote")
+        .expect("dotenv-remote profile");
     assert!(
-        view.model_profiles[0].key_ready,
+        remote_view.key_ready,
         "ProviderConfigView should resolve key from <data_dir>/.env: {:?}",
-        view.model_profiles[0]
+        remote_view
     );
 
     let mut cfg_no_env = cfg.clone();
     cfg_no_env.data_dir = None;
     let view_no_env = ProviderConfigView::from_config(&cfg_no_env);
+    let remote_no_env = view_no_env
+        .model_profiles
+        .iter()
+        .find(|p| p.name == "dotenv-remote")
+        .expect("dotenv-remote profile");
     assert!(
-        !view_no_env.model_profiles[0].key_ready,
+        !remote_no_env.key_ready,
         "key must not be ready without data_dir/.env or process env"
     );
 
@@ -1348,6 +1381,21 @@ async fn model_profile_keys_resolve_from_data_dir_dotenv() {
             let _ = send_events(&tx, &cancel, final_text("main")).await;
         })
     });
+    // Missing data_dir/.env on non-loopback profile must fail before any network call.
+    let ctx_no_env = base_subagent_ctx(Arc::clone(&main_provider) as Arc<dyn Provider>, cfg_no_env);
+    let reg_no_env = ToolRegistry::for_context(&ctx_no_env);
+    let err_no_env = reg_no_env
+        .get("subagent")
+        .unwrap()
+        .execute(json!({ "task": "hi", "model": "dotenv-remote" }), &ctx_no_env)
+        .await;
+    assert!(err_no_env.is_error);
+    assert!(
+        err_no_env.content.contains("缺少 API Key"),
+        "expected missing-key error without data_dir/.env: {}",
+        err_no_env.content
+    );
+
     let ctx = base_subagent_ctx(Arc::clone(&main_provider) as Arc<dyn Provider>, cfg);
     let reg = ToolRegistry::for_context(&ctx);
     let out = reg
@@ -1368,7 +1416,7 @@ async fn model_profile_keys_resolve_from_data_dir_dotenv() {
     assert!(out.is_error, "local 401 server should fail the subagent turn: {msg}");
     assert!(
         msg.contains("401") || msg.contains("Unauthorized"),
-        "request should reach local provider with the dotenv-resolved key: {msg}"
+        "request should reach local provider with the dotenv-resolved Bearer key: {msg}"
     );
 }
 
