@@ -54,7 +54,7 @@ impl Tool for PluginAuthorTool {
     }
 
     fn description(&self) -> &'static str {
-        "按 Claude Code 标准制作或更新专科插件（list_plugins / write_file / import_source）。红线：write_file 严禁写入 sources/；sources/ 真源只能由 import_source 从本机 from_path 逐字节原样复制并计算 sha256。"
+        "按开放插件标准（.claude-plugin/plugin.json）制作或更新专科插件（list_plugins / write_file / import_source）。红线：write_file 严禁写入 sources/；sources/ 真源只能由 import_source 从本机 from_path 逐字节原样复制并计算 sha256。"
     }
 
     fn access(&self) -> ToolAccess {

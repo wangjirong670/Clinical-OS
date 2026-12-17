@@ -1,11 +1,11 @@
 ---
 name: plugin-author
-description: 按 Claude Code 标准格式制作或增量更新专科插件（list_plugins / write_file / import_source；严禁手改 sources/ 真源原文）
+description: 按开放插件标准格式（.claude-plugin/plugin.json）制作或增量更新专科插件（list_plugins / write_file / import_source；严禁手改 sources/ 真源原文）
 ---
 
 # Clinical-OS 专科插件制作与更新标准指南（builtin:plugin-author）
 
-本技能用于将专科工作法与只读真源打包为兼容 Claude Code 规范的专科插件，确保 Clinical-OS 内核专科无关。
+本技能用于将专科工作法与只读真源打包为符合开放插件目录规范（`.claude-plugin/plugin.json`）的专科插件，确保 Clinical-OS 内核专科无关。
 
 ## 1. 标准插件目录结构
 

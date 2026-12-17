@@ -1125,7 +1125,7 @@ fn claims_schema() -> Value {
 fn proposal_schema() -> Value {
     json!({
         "type": "object",
-        "description": "可选更新硅基起草的合并提案草稿（存储在业务文件树之外）；保存时 declared_at_head 写入当前新分支 HEAD。",
+        "description": "可选更新 AI 起草的合并提案草稿（存储在业务文件树之外）；保存时 declared_at_head 写入当前新分支 HEAD。",
         "properties": {
             "kind": { "type": "string", "enum": ["visit", "estimate-change", "correction"] },
             "occurred_at": { "type": "string" },

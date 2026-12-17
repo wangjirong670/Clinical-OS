@@ -147,7 +147,7 @@ fn print_help(p: &AnsiPalette) {
                 ("/case [list|new <名称> [分支]|use <id> [分支]|clear]", "列出/新建(自动开分支)/切换/解绑病例"),
                 ("/branch [list|new <名称>|use <名称>|delete <名称>]", "列出/新建/切换/删除工作分支（含 main 只读）"),
                 ("/review  (别名 /diff)", "纯内存干跑 Diff + 三灯明细 + 引文上下文"),
-                ("/merge", "三灯检查 -> 硅基提案卡一键确认·留痕并合并"),
+                ("/merge", "三灯检查 -> AI 提案卡一键确认·留痕并合并"),
                 ("/files", "查看当前分支（或 main）文件清单与内容"),
                 ("/history", "查看 main 第一父链过账历史"),
             ],
@@ -626,7 +626,7 @@ impl MergeProposalForm {
 
 pub(crate) fn render_merge_proposal_card(form: &MergeProposalForm, p: &AnsiPalette) -> String {
     let mut lines = Vec::new();
-    lines.push(p.bold("┌─ 硅基预填过账提案卡 ─────────────────────────────"));
+    lines.push(p.bold("┌─ AI 预填过账提案卡 ─────────────────────────────"));
     lines.push(format!("│  过账类型:   {}", p.cyan(form.kind.as_str())));
     lines.push(format!("│  业务时间:   {}", form.occurred_at));
     let subj_disp = if form.subject.trim().is_empty() {
@@ -1711,7 +1711,7 @@ mod tests {
 
         let p = AnsiPalette::for_stdout(crate::config::ColorMode::Never);
         let card = render_merge_proposal_card(&ready_form, &p);
-        assert!(card.contains("硅基预填过账提案卡"));
+        assert!(card.contains("AI 预填过账提案卡"));
         assert!(card.contains("颈椎病初诊记录"));
         assert!(card.contains("clinician"));
 

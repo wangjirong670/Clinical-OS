@@ -39,7 +39,7 @@ pub enum SkillLookupError {
     },
 }
 
-/// Minimal Claude Code-compatible `.claude-plugin/plugin.json` manifest.
+/// Minimal standard `.claude-plugin/plugin.json` manifest.
 /// Unknown fields are silently ignored.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PluginManifest {

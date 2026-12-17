@@ -309,7 +309,7 @@ pub struct CliArgs {
     #[arg(long, global = true, env = "CLINICAL_OS_INSTRUCTIONS")]
     pub instructions: Option<PathBuf>,
 
-    /// Optional directory containing standard Claude Code-compatible specialty plugins.
+    /// Optional directory containing standard specialty plugins (`.claude-plugin/plugin.json`).
     /// Defaults to `<data_dir>/plugins` when omitted.
     #[arg(long, global = true, env = "CLINICAL_OS_PLUGINS_DIR")]
     pub plugins_dir: Option<PathBuf>,

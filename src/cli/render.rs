@@ -426,7 +426,7 @@ pub fn render_branch_preview(preview: &BranchPreview, p: &AnsiPalette) -> String
         out.push(String::new());
         out.push(format!(
             "{} kind={}  occurred_at={}  summary={}",
-            p.bold("硅基预填提案:"),
+            p.bold("AI 预填提案:"),
             draft.kind,
             draft.occurred_at,
             draft.summary
