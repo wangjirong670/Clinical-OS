@@ -46,7 +46,7 @@ flowchart LR
 ```
 
 ### 1. 模型写不到事实（`BranchHandle` 与 `MainGate` 类型级隔离）
-- **纯 Rust `gix` 驱动**：每个病例都是标准 Git 仓库，由纯 Rust [`gix`](https://github.com/GitoxideLabs/gitoxide) 直接嵌入单二进制操作（零网络依赖、零本机 `git` CLI 依赖、纯 ODB + 内存覆盖层干跑）。
+- **纯 Rust `gix` 驱动**：每个病例都是标准 Git 仓库，由纯 Rust [`gix`](https://github.com/GitoxideLabs/gitoxide) 直接嵌入单二进制操作（`gix` 依赖本身以零网络功能构建、零本机 `git` CLI 依赖；纯 ODB + 内存覆盖层干跑——零网络仅指 `gix` 依赖本身，不指整个系统，系统的 HTTP/SSE API 与 LLM provider 仍会使用网络）。
 - **编译期权限隔离**：AI 运行时只持有 `BranchHandle`——**在 Rust 类型系统层面根本不存在写入 `refs/heads/main` 的能力**。
 - **工作分支 100% 开放**：分支内不设目录、表单或私有正文语法枷锁，允许自由演化与多假设推演；全系统唯一不可回滚动作，只有人类经 `MainGate` 执行的合并过账。
 
@@ -96,7 +96,7 @@ flowchart LR
 
 - **纯 Rust 前端无关内核（约 2.8 万行源码）**：单文件独立二进制，零外部 `git` 命令依赖、零私有数据锁死（病例即标准 Git 仓库，会话轨迹为仓外只读追加 JSONL）。
 - **前端形态解耦 + 纯 HTTP/SSE JSON API**：面向临床的最终交互形态（继续深化 CLI/TUI、独立桌面 GUI 还是多端工作台）**目前尚未定型，且严格不属于系统不变量**。现阶段仅随内核内置一套轻量**参考 CLI 入口**（流式 REPL、无头 `-p`、0-LLM 子命令）及纯 HTTP/SSE JSON API 服务（`serve --port 0`），方便后续任意前端形态无痛插拔。
-- **三大标准上游 LLM 协议**：`openai-chat`（OpenAI Chat Completions 及兼容本地/云端接口）、`openai-responses`（含 `prompt_cache_key`）、`anthropic-messages`（严守 2~3 个稳定 `cache_control: ephemeral` 断点），外加离线 `mock`。
+- **三大标准上游 LLM 协议 + Mock**：`openai-chat`（OpenAI Chat Completions 及兼容本地/云端接口）、`openai-responses`（含 `prompt_cache_key`）、`anthropic-messages`（严守 2~3 个稳定 `cache_control: ephemeral` 断点），外加离线 `mock`（确定性离线 provider，是本地测试 provider，不是上游协议）。
 - **专科无关的标准 Plugin 体系**：内核绝不写死任何专科代码，按统一标准目录即插即用：
   ```text
   <plugins_dir>/<plugin_id>/
@@ -153,13 +153,13 @@ cargo run --bin clinical-os
 - `/merge` —— 审阅预填合并提案卡并执行人类「确认·留痕并合并」
 - `/compact` —— 手动阶梯折叠早期对话（原始记录永久留存仓外 JSONL）
 
-### 3. 启动纯 HTTP/SSE JSON API 后端
+### 启动纯 HTTP/SSE JSON API 后端
 ```bash
 # 支持指定端口或 --port 0 动态分配端口
 cargo run --bin clinical-os -- serve --port 3000
 ```
 
-### 4. 0-LLM 确定性原子子命令
+### 0-LLM 确定性原子子命令
 ```bash
 cargo run --bin clinical-os -- case list
 cargo run --bin clinical-os -- branch list --case <CASE_ID>
