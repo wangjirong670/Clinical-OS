@@ -101,11 +101,11 @@ pub fn evaluate_date_diff(
 pub struct DateDiffTool;
 
 impl Tool for DateDiffTool {
-    fn name(&self) -> &'static str {
+    fn name(&self) -> &str {
         "date_diff"
     }
 
-    fn description(&self) -> &'static str {
+    fn description(&self) -> &str {
         "按公历确定性计算发生日期与基准日期的相距天数，并判定是否满足洗脱期/随访/化验时效窗口。"
     }
 
@@ -162,11 +162,11 @@ struct CurrentTimeArgs {}
 pub struct CurrentTimeTool;
 
 impl Tool for CurrentTimeTool {
-    fn name(&self) -> &'static str {
+    fn name(&self) -> &str {
         "current_time"
     }
 
-    fn description(&self) -> &'static str {
+    fn description(&self) -> &str {
         "只读返回当前时刻：本地日期（YYYY-MM-DD）、本地与 UTC 的 RFC3339 时间及英文星期名。"
     }
 

@@ -37,6 +37,7 @@ const SLASH_COMMANDS: &[&str] = &[
     "/files",
     "/history",
     "/plugins",
+    "/mcp",
     "/context",
     "/compact",
     "/clear",
@@ -88,6 +89,8 @@ impl Completer for SlashHelper {
             &["status", "probe", "set"]
         } else if prefix.starts_with("/source ") {
             &["list", "add", "rm"]
+        } else if prefix.starts_with("/mcp ") {
+            &["reload"]
         } else {
             return Ok((0, Vec::new()));
         };
@@ -216,6 +219,7 @@ pub async fn run_repl(args: CliArgs, config: AppConfig) -> ExitCode {
     };
     rl.set_helper(Some(SlashHelper));
 
+    state.engine.ensure_mcp_initialized().await;
     run_startup_model_setup(&mut state, &mut rl).await;
 
     print_startup_banner(&state);
@@ -276,6 +280,7 @@ pub async fn run_repl(args: CliArgs, config: AppConfig) -> ExitCode {
         let _ = rl.save_history(&hist_path);
     }
 
+    state.engine.shutdown_mcp().await;
     ExitCode::SUCCESS
 }
 
@@ -545,8 +550,13 @@ async fn run_repl_turn(prompt: &str, state: &mut ReplState) {
                 in_reasoning = false;
                 in_content = false;
                 last_char_newline = true;
-                let arg_sum = truncate_summary(&arguments, 88);
-                println!("{} {}({})", p.cyan("⏺"), p.bold(&name), p.dim(&arg_sum));
+                if name == "subagent" {
+                    let summary = crate::cli::render::render_subagent_started_summary(&arguments);
+                    println!("{} {} {}", p.cyan("⏺"), p.bold(&name), p.dim(&summary));
+                } else {
+                    let arg_sum = truncate_summary(&arguments, 88);
+                    println!("{} {}({})", p.cyan("⏺"), p.bold(&name), p.dim(&arg_sum));
+                }
             }
             StreamEvent::ToolCallResult {
                 name,

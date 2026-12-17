@@ -5,20 +5,25 @@ pub mod date_diff;
 pub mod plugin_tools;
 pub mod skill_tools;
 pub mod source_tools;
+pub mod subagent;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
+use std::time::Duration;
 
 use futures::future::BoxFuture;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use tokio_util::sync::CancellationToken;
 
+use crate::config::AppConfig;
 use crate::ledger::{
     BranchHandle, CaseRepo, CheckEvaluator, CheckKind, CheckResult, CheckSpec, CheckStatus,
 };
 use crate::plugins::PluginRegistry;
 use crate::protocol::AttachmentRef;
+use crate::provider::Provider;
 use crate::source::quote::verify_quote;
 use crate::source::SourceRoot;
 use crate::transcript::TranscriptStore;
@@ -89,6 +94,12 @@ pub struct ToolContext {
     pub transcript: Option<TranscriptStore>,
     pub plugins: Arc<PluginRegistry>,
     pub plugins_dir: Option<PathBuf>,
+    pub cancel: CancellationToken,
+    pub provider: Option<Arc<dyn Provider>>,
+    pub app_config: Option<AppConfig>,
+    pub skills_index: Option<String>,
+    pub subagent_depth: u8,
+    pub mcp_tools: Arc<Vec<Arc<crate::mcp::McpProxyTool>>>,
 }
 
 impl ToolContext {
@@ -130,10 +141,13 @@ impl ToolContext {
 
 /// Unified deterministic tool interface.
 pub trait Tool: Send + Sync {
-    fn name(&self) -> &'static str;
-    fn description(&self) -> &'static str;
+    fn name(&self) -> &str;
+    fn description(&self) -> &str;
     fn access(&self) -> ToolAccess;
     fn parameters_schema(&self) -> Value;
+    fn timeout(&self) -> Option<Duration> {
+        None
+    }
     fn execute<'a>(&'a self, args: Value, ctx: &'a ToolContext) -> BoxFuture<'a, ToolOutput>;
 }
 
@@ -198,6 +212,53 @@ impl ToolRegistry {
         }
         reg.register(Arc::new(attachment_tools::ReadAttachmentTool));
         reg.register(Arc::new(attachment_tools::ViewImageTool));
+        if ctx.provider.is_some() && ctx.subagent_depth == 0 {
+            let profile_names: Vec<String> = ctx
+                .app_config
+                .as_ref()
+                .map(|cfg| cfg.model_profiles.keys().cloned().collect())
+                .unwrap_or_default();
+            reg.register(Arc::new(subagent::SubagentTool::new(profile_names)));
+        }
+        for tool in ctx.mcp_tools.iter() {
+            reg.register(Arc::clone(tool) as Arc<dyn Tool>);
+        }
+        reg
+    }
+
+    /// Builds the type-level read-only tool set for isolated subagents.
+    ///
+    /// Only pure read-only tools are ever registered; write tools (`case_workspace`,
+    /// `case_write`, `case_edit`, `plugin_author`), `subagent`, and `MainGate` are
+    /// physically excluded.
+    pub fn read_only_for_context(ctx: &ToolContext) -> Self {
+        let mut reg = Self::default();
+        reg.register(Arc::new(source_tools::SearchSourceTool));
+        reg.register(Arc::new(source_tools::ReadSourceTool));
+        reg.register(Arc::new(source_tools::VerifyQuoteTool));
+        reg.register(Arc::new(source_tools::ListSourcesTool));
+        reg.register(Arc::new(calc::CalcTool));
+        reg.register(Arc::new(date_diff::DateDiffTool));
+        reg.register(Arc::new(date_diff::CurrentTimeTool));
+        reg.register(Arc::new(attachment_tools::ReadAttachmentTool));
+        reg.register(Arc::new(attachment_tools::ViewImageTool));
+        if ctx.current_binding().case_repo.is_some() {
+            reg.register(Arc::new(case_tools::CaseReadTool));
+        }
+        if ctx.plugins.has_skills() {
+            reg.register(Arc::new(skill_tools::ReadSkillTool));
+        }
+        for tool in ctx.mcp_tools.iter() {
+            if tool.read_only_hint() {
+                reg.register(Arc::clone(tool) as Arc<dyn Tool>);
+            }
+        }
+        let all_read_only = reg
+            .tools
+            .values()
+            .all(|t| t.access() == ToolAccess::ReadOnly);
+        debug_assert!(all_read_only, "read_only_for_context must only register ReadOnly tools");
+        reg.tools.retain(|_, t| t.access() == ToolAccess::ReadOnly);
         reg
     }
 

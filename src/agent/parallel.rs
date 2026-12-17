@@ -33,6 +33,7 @@ pub struct ToolExecResult {
 pub struct ToolExecutor {
     rw_lock: Arc<RwLock<()>>,
     tool_timeout: Duration,
+    read_only_only: bool,
 }
 
 impl ToolExecutor {
@@ -40,6 +41,17 @@ impl ToolExecutor {
         Self {
             rw_lock: Arc::new(RwLock::new(())),
             tool_timeout,
+            read_only_only: false,
+        }
+    }
+
+    /// Executor hardened for read-only subagents: any non-`ReadOnly` tool is
+    /// rejected before execution as a second type-level isolation belt.
+    pub fn new_read_only(tool_timeout: Duration) -> Self {
+        Self {
+            rw_lock: Arc::new(RwLock::new(())),
+            tool_timeout,
+            read_only_only: true,
         }
     }
 
@@ -57,6 +69,7 @@ impl ToolExecutor {
         for call in calls {
             let rw_lock = Arc::clone(&self.rw_lock);
             let tool_timeout = self.tool_timeout;
+            let read_only_only = self.read_only_only;
             let cancel = cancel.clone();
             let tool_opt = registry.get(&call.function.name).cloned();
             let ctx = ctx.clone();
@@ -82,7 +95,7 @@ impl ToolExecutor {
 
                 // Tier 2 #7 & #8: policy/permission denial vs unknown tool name -> feed back error.
                 let Some(tool) = tool_opt else {
-                    let msg = classify_missing_tool_error(&name, &ctx);
+                    let msg = classify_missing_tool_error(&name, &ctx, read_only_only);
                     warn!(tool = %name, call_id = %call_id, reason = %msg, "tool call rejected before execution");
                     return ToolExecResult {
                         call_id,
@@ -97,6 +110,27 @@ impl ToolExecutor {
                         attachments: Vec::new(),
                     };
                 };
+
+                if read_only_only && tool.access() != ToolAccess::ReadOnly {
+                    let msg = format!(
+                        "工具 '{name}' 非只读工具，已被只读 Subagent 执行器硬拦截（子 Agent 无写入/合并/递归权限）。"
+                    );
+                    warn!(tool = %name, call_id = %call_id, "non-read-only tool rejected by read-only executor");
+                    return ToolExecResult {
+                        call_id,
+                        name,
+                        is_error: true,
+                        output: json!({
+                            "ok": false,
+                            "error": msg,
+                        })
+                        .to_string(),
+                        aborted: false,
+                        attachments: Vec::new(),
+                    };
+                }
+
+                let effective_timeout = tool.timeout().unwrap_or(tool_timeout);
 
                 // Tier 2 #2 & #3: normalize whitespace-only arguments to `{}` and require JSON Object.
                 let parsed_args = match parse_and_validate_arguments(&name, &call.function.arguments)
@@ -139,7 +173,7 @@ impl ToolExecutor {
                             }
                             guard = rw_lock.read() => guard,
                         };
-                        run_single_tool(tool.as_ref(), call_id, name, parsed_args, &ctx, tool_timeout, &cancel).await
+                        run_single_tool(tool.as_ref(), call_id, name, parsed_args, &ctx, effective_timeout, &cancel).await
                     }
                     ToolAccess::WriteBranch => {
                         let _guard = tokio::select! {
@@ -159,7 +193,7 @@ impl ToolExecutor {
                             }
                             guard = rw_lock.write() => guard,
                         };
-                        run_single_tool(tool.as_ref(), call_id, name, parsed_args, &ctx, tool_timeout, &cancel).await
+                        run_single_tool(tool.as_ref(), call_id, name, parsed_args, &ctx, effective_timeout, &cancel).await
                     }
                 }
             });
@@ -193,9 +227,14 @@ async fn run_single_tool(
         };
     }
 
+    let child_cancel = cancel.child_token();
+    let mut call_ctx = ctx.clone();
+    call_ctx.cancel = child_cancel.clone();
+
     tokio::select! {
         biased;
         _ = cancel.cancelled() => {
+            child_cancel.cancel();
             ToolExecResult {
                 output: synthetic_aborted_output(&call_id, "aborted during tool execution (cancelled)"),
                 call_id,
@@ -205,7 +244,7 @@ async fn run_single_tool(
                 attachments: Vec::new(),
             }
         }
-        timed = tokio::time::timeout(tool_timeout, tool.execute(args, ctx)) => {
+        timed = tokio::time::timeout(tool_timeout, tool.execute(args, &call_ctx)) => {
             match timed {
                 Ok(out) => ToolExecResult {
                     call_id,
@@ -215,17 +254,20 @@ async fn run_single_tool(
                     aborted: false,
                     attachments: out.attachments,
                 },
-                Err(_) => ToolExecResult {
-                    output: synthetic_aborted_output(
-                        &call_id,
-                        &format!("aborted: tool '{name}' timed out after {}s", tool_timeout.as_secs()),
-                    ),
-                    call_id,
-                    name,
-                    is_error: true,
-                    aborted: true,
-                    attachments: Vec::new(),
-                },
+                Err(_) => {
+                    child_cancel.cancel();
+                    ToolExecResult {
+                        output: synthetic_aborted_output(
+                            &call_id,
+                            &format!("aborted: tool '{name}' timed out after {}s", tool_timeout.as_secs()),
+                        ),
+                        call_id,
+                        name,
+                        is_error: true,
+                        aborted: true,
+                        attachments: Vec::new(),
+                    }
+                }
             }
         }
     }
@@ -264,7 +306,21 @@ fn json_type_name(v: &Value) -> &'static str {
     }
 }
 
-fn classify_missing_tool_error(name: &str, ctx: &ToolContext) -> String {
+fn classify_missing_tool_error(name: &str, ctx: &ToolContext, read_only_only: bool) -> String {
+    if read_only_only {
+        match name {
+            "case_write" | "case_edit" | "case_workspace" | "plugin_author" => {
+                return format!(
+                    "工具 '{name}' 在只读 Subagent 上下文中不可用：子 Agent 仅拥有只读工具权限，无法写入工作分支、病历、插件目录或合并 main。"
+                );
+            }
+            "subagent" => {
+                return "工具 'subagent' 不可在只读 Subagent 内递归调用（子 Agent 无递归派发权限）。"
+                    .to_string();
+            }
+            _ => {}
+        }
+    }
     let binding = ctx.current_binding();
     match name {
         "case_write" | "case_edit" => {

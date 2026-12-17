@@ -307,6 +307,62 @@ pub fn render_plugins_list(plugins: &[PluginSummary], p: &AnsiPalette) -> String
     lines.join("\n")
 }
 
+pub fn render_mcp_summary(summary: &crate::mcp::McpSummary, p: &AnsiPalette) -> String {
+    let mut lines = Vec::new();
+    if summary.servers.is_empty() && summary.diagnostics.is_empty() {
+        return p.dim("未发现 MCP server（可在 <data_dir>/.mcp.json 或插件 .mcp.json 中手工配置）。");
+    }
+    lines.push(format!(
+        "{} {}",
+        p.bold("MCP servers"),
+        p.dim(&format!("({})", summary.servers.len()))
+    ));
+    for srv in &summary.servers {
+        let badge = match srv.status.as_str() {
+            "connected" => p.green("● connected"),
+            "config_error" => p.yellow("● config_error"),
+            _ => p.red("● error"),
+        };
+        let ro = if srv.read_only { " read_only" } else { "" };
+        lines.push(format!(
+            "  {} {}  [{} / {}{}]",
+            badge,
+            p.bold(&srv.name),
+            srv.source,
+            srv.transport,
+            ro
+        ));
+        if !srv.tools.is_empty() {
+            lines.push(format!("    tools: {}", p.cyan(&srv.tools.join(", "))));
+        }
+        if let Some(err) = srv.error.as_deref() {
+            lines.push(format!("    error: {}", p.red(err)));
+        }
+    }
+    if !summary.diagnostics.is_empty() {
+        lines.push(format!(
+            "{} {}",
+            p.bold("diagnostics"),
+            p.dim(&format!("({})", summary.diagnostics.len()))
+        ));
+        for diag in &summary.diagnostics {
+            let server = diag
+                .server
+                .as_deref()
+                .map(|s| format!(" [{s}]"))
+                .unwrap_or_default();
+            lines.push(format!(
+                "  {} {} ({}){server}: {}",
+                p.yellow("!"),
+                diag.source,
+                diag.path,
+                diag.message
+            ));
+        }
+    }
+    lines.join("\n")
+}
+
 pub fn render_status_badge(status: CheckStatus, is_no_checks: bool, p: &AnsiPalette) -> String {
     match status {
         CheckStatus::Pass => p.green("🟢 PASS"),
@@ -487,13 +543,64 @@ pub fn render_turn_status_ruler(
     p.dim(&format!("─ {used_part} · {cache_str} · {session_id} ─"))
 }
 
-pub fn render_tool_result_line(_name: &str, is_error: bool, output: &str, p: &AnsiPalette) -> String {
+pub fn render_subagent_started_summary(arguments: &str) -> String {
+    let parsed = serde_json::from_str::<serde_json::Value>(arguments).ok();
+    let model = parsed
+        .as_ref()
+        .and_then(|v| v.get("model"))
+        .and_then(|m| m.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("继承主模型");
+    let task = parsed
+        .as_ref()
+        .and_then(|v| v.get("task"))
+        .and_then(|t| t.as_str())
+        .unwrap_or(arguments);
+    format!("(model={model} · task: {})", truncate_summary(task, 80))
+}
+
+pub fn render_tool_result_line(name: &str, is_error: bool, output: &str, p: &AnsiPalette) -> String {
     if is_error {
         let msg = serde_json::from_str::<serde_json::Value>(output)
             .ok()
             .and_then(|v| v.get("error").and_then(|e| e.as_str()).map(str::to_string))
             .unwrap_or_else(|| output.to_string());
         return format!("{} {}", p.red("错误:"), truncate_summary(&msg, 120));
+    }
+
+    if name == "subagent" {
+        if let Ok(v) = serde_json::from_str::<serde_json::Value>(output) {
+            if v.get("ok").and_then(|b| b.as_bool()) == Some(true) {
+                let model = v
+                    .get("model")
+                    .and_then(|m| m.as_str())
+                    .unwrap_or("-");
+                let profile = v
+                    .get("profile")
+                    .and_then(|m| m.as_str())
+                    .map(|pr| format!(" profile={pr}"))
+                    .unwrap_or_default();
+                let rounds = v.get("tool_rounds").and_then(|r| r.as_u64()).unwrap_or(0);
+                let usage = v.get("usage").cloned().unwrap_or_else(|| serde_json::json!({}));
+                let input = usage.get("input_tokens").and_then(|n| n.as_u64()).unwrap_or(0);
+                let output_tokens = usage.get("output_tokens").and_then(|n| n.as_u64()).unwrap_or(0);
+                let bytes = v
+                    .get("returned_bytes")
+                    .or_else(|| v.get("total_bytes"))
+                    .and_then(|n| n.as_u64())
+                    .unwrap_or(0);
+                let truncated = if v.get("truncated").and_then(|b| b.as_bool()).unwrap_or(false) {
+                    " · 已截断"
+                } else {
+                    ""
+                };
+                let line = format!(
+                    "subagent[{model}{profile}] · {rounds} rounds · in={input} out={output_tokens} · {bytes}B{truncated}"
+                );
+                return p.dim(&truncate_summary(&line, 140));
+            }
+        }
     }
 
     p.dim(&truncate_summary(output, 120))

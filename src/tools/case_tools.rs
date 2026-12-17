@@ -38,11 +38,11 @@ struct CaseWorkspaceArgs {
 pub struct CaseWorkspaceTool;
 
 impl Tool for CaseWorkspaceTool {
-    fn name(&self) -> &'static str {
+    fn name(&self) -> &str {
         "case_workspace"
     }
 
-    fn description(&self) -> &'static str {
+    fn description(&self) -> &str {
         "管理当前会话的病例工作区：列出已有病例、按名称/ID打开或新建病例并自动切入非 main 工作分支、在当前病例创建/切换/删除非 main 工作分支。"
     }
 
@@ -473,11 +473,11 @@ struct CaseReadArgs {
 pub struct CaseReadTool;
 
 impl Tool for CaseReadTool {
-    fn name(&self) -> &'static str {
+    fn name(&self) -> &str {
         "case_read"
     }
 
-    fn description(&self) -> &'static str {
+    fn description(&self) -> &str {
         "只读查询病例仓：列出 main 或当前工作分支文件、读取文件或全文检索、查看 main 第一父链过账历史（含会计三分法 Trailers）、查看提交差异、查看当前工作分支相对 main 的差异与提案状态，或读取提交上的验真备注。"
     }
 
@@ -1175,11 +1175,11 @@ struct CaseWriteArgs {
 pub struct CaseWriteTool;
 
 impl Tool for CaseWriteTool {
-    fn name(&self) -> &'static str {
+    fn name(&self) -> &str {
         "case_write"
     }
 
-    fn description(&self) -> &'static str {
+    fn description(&self) -> &str {
         "在当前非 main 工作分支自由写入、更新或删除病历文件（纯 ODB 提交，不设目录或表单枷锁），并可选更新合并提案草稿。"
     }
 
@@ -1513,11 +1513,11 @@ struct CaseEditArgs {
 pub struct CaseEditTool;
 
 impl Tool for CaseEditTool {
-    fn name(&self) -> &'static str {
+    fn name(&self) -> &str {
         "case_edit"
     }
 
-    fn description(&self) -> &'static str {
+    fn description(&self) -> &str {
         "在当前非 main 工作分支对已有病历文件执行局部精确唯一替换（old_string 必须精确匹配 1 次，0 次或多次匹配报错回喂），避免长病历整篇重写。"
     }
 

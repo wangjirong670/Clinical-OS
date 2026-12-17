@@ -34,11 +34,11 @@ struct ReadAttachmentArgs {
 pub struct ReadAttachmentTool;
 
 impl Tool for ReadAttachmentTool {
-    fn name(&self) -> &'static str {
+    fn name(&self) -> &str {
         "read_attachment"
     }
 
-    fn description(&self) -> &'static str {
+    fn description(&self) -> &str {
         "只读查看本机绝对路径文件/目录或用户上传的对话附件：传 path（优先，本机绝对文件或目录路径）或 attachment_id（+ 可选 rel_path）。目录返回简洁相对路径文件清单；文本按行/字节防爆窗分页解码；图片/二进制返回元信息与路径。"
     }
 
@@ -324,11 +324,11 @@ struct ViewImageArgs {
 pub struct ViewImageTool;
 
 impl Tool for ViewImageTool {
-    fn name(&self) -> &'static str {
+    fn name(&self) -> &str {
         "view_image"
     }
 
-    fn description(&self) -> &'static str {
+    fn description(&self) -> &str {
         "按需加载本机绝对路径图片或上传图片附件/文件夹内图片（png/jpg/webp/gif）供视觉观察（非客观验真绿灯依据）。"
     }
 

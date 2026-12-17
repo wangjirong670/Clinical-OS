@@ -32,8 +32,8 @@ use crate::tools::ToolDefinitionSpec;
 
 use self::render::{
     render_branch_files, render_branch_preview, render_branches_list, render_case_detail,
-    render_cases_list, render_main_history, render_merge_outcome, render_plugins_list,
-    truncate_summary, AnsiPalette,
+    render_cases_list, render_main_history, render_mcp_summary, render_merge_outcome,
+    render_plugins_list, truncate_summary, AnsiPalette,
 };
 
 /// Placeholder provider used in interactive REPL when a non-mock remote provider lacks an API key,
@@ -130,7 +130,7 @@ pub async fn dispatch(args: CliArgs, config: AppConfig, port_explicit: bool) -> 
 
     match &args.command {
         Some(CliCommand::Serve) => run_serve(config).await,
-        Some(_) => run_atomic_subcommand(&args, config),
+        Some(_) => run_atomic_subcommand(&args, config).await,
         None if args.prompt.is_none() && port_explicit => run_serve(config).await,
         None => {
             let stdin_is_tty = io::stdin().is_terminal();
@@ -268,6 +268,7 @@ pub async fn prepare_non_interactive_engine(
             .map_err(|err| format!("初始化 Provider 失败: {err}"))?;
         engine.update_provider(final_cfg, provider);
     }
+    engine.ensure_mcp_initialized().await;
     Ok(engine)
 }
 
@@ -320,7 +321,7 @@ pub async fn run_serve(config: AppConfig) -> ExitCode {
         .map(|p| p.display().to_string())
         .unwrap_or_else(|| "(none)".to_string());
 
-    let state = AppState::from_engine(engine);
+    let state = AppState::from_engine(Arc::clone(&engine));
     let router = server::build_router(state);
 
     // Explicit handshake line for desktop/child-process launchers (especially `--port 0`).
@@ -343,9 +344,11 @@ pub async fn run_serve(config: AppConfig) -> ExitCode {
         .await
     {
         eprintln!("服务运行异常退出: {err}");
+        engine.shutdown_mcp().await;
         return ExitCode::from(EXIT_ERROR);
     }
 
+    engine.shutdown_mcp().await;
     ExitCode::SUCCESS
 }
 
@@ -357,7 +360,7 @@ async fn shutdown_signal() {
     tracing::info!("收到退出信号，正在优雅关闭 Clinical-OS...");
 }
 
-fn run_atomic_subcommand(args: &CliArgs, config: AppConfig) -> ExitCode {
+async fn run_atomic_subcommand(args: &CliArgs, config: AppConfig) -> ExitCode {
     let json_mode = is_json_flag(args);
     let palette = AnsiPalette::for_stdout(args.color);
     let (dummy_provider, _) = build_cli_provider_or_unconfigured(&config);
@@ -539,6 +542,22 @@ fn run_atomic_subcommand(args: &CliArgs, config: AppConfig) -> ExitCode {
             }
             ExitCode::SUCCESS
         }
+        CliCommand::Mcp => {
+            engine.ensure_mcp_initialized().await;
+            let summary = engine.mcp_summary();
+            if json_mode {
+                print_json(&json!({
+                    "ok": true,
+                    "initialized": summary.initialized,
+                    "servers": summary.servers,
+                    "diagnostics": summary.diagnostics,
+                }));
+            } else {
+                let _ = write_stdout_line(&render_mcp_summary(&summary, &palette));
+            }
+            engine.shutdown_mcp().await;
+            ExitCode::SUCCESS
+        }
         CliCommand::History { case_id, limit } => match engine.main_history(case_id, *limit) {
             Ok(history) => {
                 if json_mode {
@@ -614,7 +633,12 @@ async fn run_headless(args: CliArgs, config: AppConfig) -> ExitCode {
             return ExitCode::from(EXIT_CONFIG_OR_USAGE);
         }
     };
+    let code = run_headless_with_engine(args, Arc::clone(&engine)).await;
+    engine.shutdown_mcp().await;
+    code
+}
 
+async fn run_headless_with_engine(args: CliArgs, engine: Arc<ClinicalEngine>) -> ExitCode {
     let prompt = match read_headless_prompt(&args) {
         Ok(p) => p,
         Err(msg) => {

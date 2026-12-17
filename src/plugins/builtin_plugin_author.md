@@ -17,7 +17,7 @@ description: 按开放插件标准格式（.claude-plugin/plugin.json）制作�
 │   └── <skill_id>/
 │       └── SKILL.md         # YAML frontmatter (name, description) + 专科工作法正文
 ├── sources/                 # 只读纯文本真源（.md / .txt，自动挂载为 plugin:<name>/<rel_path>）
-└── .mcp.json                # 预留（规划于 v0.6.0 消费）
+└── .mcp.json                # 可选外部 MCP Server 配置（本机进程启动边界：仅允许人类手工配置，write_file 严禁写入）
 ```
 
 - `plugin_id` 非空、不可为 `builtin`，且不含 `/`、`\`、`:`。
@@ -26,8 +26,8 @@ description: 按开放插件标准格式（.claude-plugin/plugin.json）制作�
 ## 2. 真源红线（绝对不可违反）
 
 1. **`write_file` 禁止写入 `sources/`**：`sources/` 只能通过 `import_source` 从本机 `from_path` 由 Rust 逐字节原样复制并计算 `sha256`。
-2. **`import_source` 仅接收 `.md` / `.txt` 纯文本**：若材料是 PDF/图片/Office 文档，请提示用户先用确定性工具导出为 `.md`/`.txt` 后再导入。
-
+2. **`write_file` 禁止写入 `.mcp.json`**：`.mcp.json` 会启动本机外部 MCP 进程，仅允许人类手工配置；插件制作只需产出清单、技能与真源，并在说明中提示用户手工配置 `.mcp.json`。
+3. **`import_source` 仅接收 `.md` / `.txt` 纯文本**：若材料是 PDF/图片/Office 文档，请提示用户先用确定性工具导出为 `.md`/`.txt` 后再导入。
 ## 3. 三个极薄原语工作流
 
 1. **查看现状**：`plugin_author(action="list_plugins")`。

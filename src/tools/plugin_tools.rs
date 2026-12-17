@@ -49,11 +49,11 @@ struct ImportedFileEntry {
 pub struct PluginAuthorTool;
 
 impl Tool for PluginAuthorTool {
-    fn name(&self) -> &'static str {
+    fn name(&self) -> &str {
         "plugin_author"
     }
 
-    fn description(&self) -> &'static str {
+    fn description(&self) -> &str {
         "按开放插件标准（.claude-plugin/plugin.json）制作或更新专科插件（list_plugins / write_file / import_source）。红线：write_file 严禁写入 sources/；sources/ 真源只能由 import_source 从本机 from_path 逐字节原样复制并计算 sha256。"
     }
 
@@ -211,6 +211,12 @@ fn validate_write_rel_path(raw: &str) -> Result<String, String> {
     if segs[0].eq_ignore_ascii_case("sources") {
         return Err(
             "红线拦截：禁止通过 write_file 写入或修改 sources/ 目录；请调用 import_source 从本机路径原样复制真源"
+                .to_string(),
+        );
+    }
+    if segs.iter().any(|s| s.eq_ignore_ascii_case(".mcp.json")) {
+        return Err(
+            "红线拦截：禁止通过 write_file 写入 .mcp.json（涉及本机 MCP 进程启动，仅允许人类手工配置）"
                 .to_string(),
         );
     }

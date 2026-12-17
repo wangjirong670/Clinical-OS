@@ -5,6 +5,7 @@ pub mod cli;
 pub mod config;
 pub mod engine;
 pub mod ledger;
+pub mod mcp;
 pub mod plugins;
 pub mod protocol;
 pub mod provider;

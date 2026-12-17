@@ -193,6 +193,8 @@ pub enum CliCommand {
     },
     /// List loaded specialty plugins, skills, and read-only source mounts (0 LLM calls).
     Plugins,
+    /// List discovered MCP servers, connection status, exposed tools, and diagnostics (0 LLM calls).
+    Mcp,
     /// Show main ledger first-parent posting history (0 LLM calls).
     History {
         /// Target case UUID or unique short prefix.
@@ -386,6 +388,7 @@ pub struct AppConfig {
     pub auto_compact_percent: u8,
     pub input_modalities: Vec<String>,
     pub show_thinking: Option<bool>,
+    pub model_profiles: BTreeMap<String, ModelProfile>,
 }
 
 impl Default for AppConfig {
@@ -411,6 +414,7 @@ impl Default for AppConfig {
             auto_compact_percent: 80,
             input_modalities: Vec::new(),
             show_thinking: None,
+            model_profiles: BTreeMap::new(),
         }
     }
 }
@@ -441,6 +445,41 @@ impl fmt::Debug for AppConfig {
             .field("auto_compact_percent", &self.auto_compact_percent)
             .field("input_modalities", &self.input_modalities)
             .field("show_thinking", &self.show_thinking)
+            .field("model_profiles", &self.model_profiles)
+            .finish()
+    }
+}
+
+/// Auxiliary model profile declared under `model_profiles` in `<data_dir>/config.json`,
+/// e.g. a different model family used by the read-only `subagent` tool.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ModelProfile {
+    #[serde(default = "default_saved_provider")]
+    pub provider: ProviderKind,
+    #[serde(default)]
+    pub base_url: String,
+    #[serde(default)]
+    pub model: String,
+    #[serde(default)]
+    pub api_key_env: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub api_key_override: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_tokens: Option<u32>,
+}
+
+impl fmt::Debug for ModelProfile {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ModelProfile")
+            .field("provider", &self.provider)
+            .field("base_url", &self.base_url)
+            .field("model", &self.model)
+            .field("api_key_env", &self.api_key_env)
+            .field(
+                "api_key_override",
+                &self.api_key_override.as_ref().map(|_| "[REDACTED]"),
+            )
+            .field("max_tokens", &self.max_tokens)
             .finish()
     }
 }
@@ -484,6 +523,8 @@ pub struct SavedConfig {
     pub sources: BTreeMap<String, PathBuf>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub show_thinking: Option<bool>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub model_profiles: BTreeMap<String, ModelProfile>,
 }
 
 impl fmt::Debug for SavedConfig {
@@ -504,6 +545,7 @@ impl fmt::Debug for SavedConfig {
             .field("input_modalities", &self.input_modalities)
             .field("sources", &self.sources)
             .field("show_thinking", &self.show_thinking)
+            .field("model_profiles", &self.model_profiles)
             .finish()
     }
 }
@@ -543,6 +585,7 @@ impl SavedConfig {
             input_modalities: config.input_modalities.clone(),
             sources: config.source_mounts.clone(),
             show_thinking: config.show_thinking,
+            model_profiles: config.model_profiles.clone(),
         }
     }
 
@@ -736,6 +779,7 @@ impl AppConfig {
         self.input_modalities = saved.input_modalities;
         self.source_mounts = saved.sources;
         self.show_thinking = saved.show_thinking;
+        self.model_profiles = saved.model_profiles;
     }
 
     /// Returns `"override"`, `"env"`, or `"none"` describing where the active `api_key` comes from.
@@ -800,6 +844,7 @@ impl AppConfig {
                 // or when config.json only persisted sources / show_thinking before model setup.
                 config.source_mounts = saved_cfg.sources;
                 config.show_thinking = saved_cfg.show_thinking;
+                config.model_profiles = saved_cfg.model_profiles;
             } else {
                 config.apply_saved_config_with_lookup(saved_cfg, &mut key_lookup);
                 if is_explicit("base_url") {

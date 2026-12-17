@@ -18,12 +18,16 @@ use crate::agent::normalize::{normalize_history, trim_history_preserving_pairs};
 use crate::agent::{AgentRuntime, AgentTranscriptTarget};
 use crate::attachments::AttachmentStore;
 use crate::config::{
-    resolve_api_key_with_data_dir, AppConfig, ConfigSource, ProviderKind, SavedConfig,
+    is_loopback_url, resolve_api_key_with_data_dir, AppConfig, ConfigSource, ModelProfile,
+    ProviderKind, SavedConfig,
 };
 use crate::ledger::{
     BranchFileOp, BranchInfo, CaseId, CaseRepo, ClinicalKind, ConfirmMergeOutcome,
     ConfirmMergeRequest, LedgerError, LiveSourceSha256, MainCommitSummary, MainMonotonicityStatus,
     MergePreview, MergeProposalDraft, StaleLockFile, TreeFileEntry, VerifyReport,
+};
+use crate::mcp::{
+    McpManager, McpProxyTool, McpServerSummary, McpSummary,
 };
 use crate::plugins::PluginRegistry;
 use crate::protocol::{
@@ -132,7 +136,11 @@ pub fn build_thin_runtime_system_prompt_with_plugins(
     if has_plugin_author {
         lines.push("专科插件：`plugin_author` 是插件写入入口；`sources/` 只能经 `import_source` 导入，不可手改。".to_string());
     }
+    let has_mcp_tools = tool_names.iter().any(|n| n.starts_with("mcp__"));
     lines.push("观察边界：附件、图片及本机路径（read_attachment / view_image）仅作观察参考，严禁直接作为 verify_quote 确定性绿灯依据。".to_string());
+    if has_mcp_tools {
+        lines.push("观察边界：外部 MCP 工具（mcp__*）返回的文本/检索/OCR/图片结果仅作观察参考，严禁直接作为 verify_quote 确定性绿灯依据，也不得自动写入 sources/ 验真域。".to_string());
+    }
     if let Some(skills_block) = skills_index.map(str::trim).filter(|s| !s.is_empty()) {
         lines.push(String::new());
         lines.push(skills_block.to_string());
@@ -313,6 +321,8 @@ pub struct WorkspaceStatus {
     pub auto_compact_percent: u8,
     pub input_modalities: Vec<String>,
     pub plugins: Vec<PluginSummary>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mcp_servers: Vec<McpServerSummary>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -366,6 +376,15 @@ pub struct SourceMountsOverview {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct ModelProfileStatus {
+    pub name: String,
+    pub provider: ProviderKind,
+    pub model: String,
+    pub api_key_env: String,
+    pub key_ready: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct ProviderConfigView {
     pub has_api_key: bool,
     pub api_key_source: &'static str,
@@ -380,10 +399,45 @@ pub struct ProviderConfigView {
     pub auto_compact_percent: u8,
     pub input_modalities: Vec<String>,
     pub persisted: bool,
+    pub model_profiles: Vec<ModelProfileStatus>,
 }
 
 impl ProviderConfigView {
     pub fn from_config(cfg: &AppConfig) -> Self {
+        let model_profiles = cfg
+            .model_profiles
+            .iter()
+            .map(|(name, profile)| {
+                let provider = profile.provider;
+                let base_url = if profile.base_url.trim().is_empty() {
+                    provider.default_base_url().to_string()
+                } else {
+                    profile.base_url.trim().to_string()
+                };
+                let api_key_env = if profile.api_key_env.trim().is_empty() {
+                    provider.default_api_key_env().to_string()
+                } else {
+                    profile.api_key_env.trim().to_string()
+                };
+                let has_override = profile
+                    .api_key_override
+                    .as_deref()
+                    .is_some_and(|k| !k.trim().is_empty());
+                let env_ready =
+                    resolve_api_key_with_data_dir(&api_key_env, cfg.data_dir.as_deref()).is_some();
+                let key_ready = provider == ProviderKind::Mock
+                    || is_loopback_url(&base_url)
+                    || has_override
+                    || env_ready;
+                ModelProfileStatus {
+                    name: name.clone(),
+                    provider,
+                    model: profile.model.clone(),
+                    api_key_env,
+                    key_ready,
+                }
+            })
+            .collect();
         Self {
             has_api_key: cfg.has_api_key(),
             api_key_source: cfg.api_key_source(),
@@ -401,6 +455,7 @@ impl ProviderConfigView {
                 .data_dir
                 .as_deref()
                 .is_some_and(SavedConfig::exists),
+            model_profiles,
         }
     }
 
@@ -561,6 +616,8 @@ struct SessionState {
     clinician_instructions_snapshot: Option<Option<String>>,
     skills_index_snapshot: Option<Option<String>>,
     plugins_snapshot: Option<Arc<PluginRegistry>>,
+    model_profiles_snapshot: Option<BTreeMap<String, ModelProfile>>,
+    mcp_tools_snapshot: Option<Arc<Vec<Arc<McpProxyTool>>>>,
     last_usage: Option<TokenUsage>,
     context_window_tokens: Option<u64>,
 }
@@ -595,14 +652,39 @@ impl Drop for EngineTurnGuard {
 pub struct ClinicalEngine {
     runtime: RwLock<(AppConfig, Arc<dyn Provider>)>,
     sessions: Mutex<SessionStore>,
+    mcp: Arc<McpManager>,
 }
 
 impl ClinicalEngine {
     pub fn new(config: AppConfig, provider: Arc<dyn Provider>) -> Arc<Self> {
+        let mcp = Arc::new(McpManager::new(config.data_dir.clone()));
         Arc::new(Self {
             runtime: RwLock::new((config, provider)),
             sessions: Mutex::new(SessionStore::default()),
+            mcp,
         })
+    }
+
+    /// Discovers and connects all configured MCP servers once (lazy, idempotent).
+    pub async fn ensure_mcp_initialized(&self) {
+        let plugins = self.load_plugin_registry();
+        self.mcp.ensure_initialized(&plugins).await;
+    }
+
+    /// Re-discovers `.mcp.json` configs and reconnects all MCP servers.
+    /// Existing sessions keep their frozen tool snapshot; `/clear` or a new session picks up changes.
+    pub async fn reload_mcp(&self) {
+        let plugins = self.load_plugin_registry();
+        self.mcp.reload(&plugins).await;
+    }
+
+    /// Gracefully shuts down all MCP child processes / HTTP sessions.
+    pub async fn shutdown_mcp(&self) {
+        self.mcp.shutdown_all().await;
+    }
+
+    pub fn mcp_summary(&self) -> McpSummary {
+        self.mcp.summary()
     }
 
     fn read_runtime(&self) -> std::sync::RwLockReadGuard<'_, (AppConfig, Arc<dyn Provider>)> {
@@ -712,7 +794,7 @@ impl ClinicalEngine {
         last_usage: Option<TokenUsage>,
     ) {
         let mut store = self.lock_sessions();
-        let (clin_snap, skills_snap, plugins_snap, ctx_win) =
+        let (clin_snap, skills_snap, plugins_snap, profiles_snap, mcp_snap, ctx_win) =
             if let Some(old_session) = store.by_key.get_mut(old_session_key) {
                 if old_session.active_turn.as_ref().is_some_and(|t| t.id == turn_id) {
                     old_session.active_turn = None;
@@ -721,10 +803,12 @@ impl ClinicalEngine {
                     old_session.clinician_instructions_snapshot.clone(),
                     old_session.skills_index_snapshot.clone(),
                     old_session.plugins_snapshot.clone(),
+                    old_session.model_profiles_snapshot.clone(),
+                    old_session.mcp_tools_snapshot.clone(),
                     old_session.context_window_tokens,
                 )
             } else {
-                (None, None, None, None)
+                (None, None, None, None, None, None)
             };
 
         let new_session = store.by_key.entry(new_session_key.to_string()).or_default();
@@ -741,6 +825,12 @@ impl ClinicalEngine {
             }
             if new_session.plugins_snapshot.is_none() {
                 new_session.plugins_snapshot = plugins_snap;
+            }
+            if new_session.model_profiles_snapshot.is_none() {
+                new_session.model_profiles_snapshot = profiles_snap;
+            }
+            if new_session.mcp_tools_snapshot.is_none() {
+                new_session.mcp_tools_snapshot = mcp_snap;
             }
             if new_session.context_window_tokens.is_none() {
                 new_session.context_window_tokens = ctx_win;
@@ -766,6 +856,8 @@ impl ClinicalEngine {
             session.clinician_instructions_snapshot = None;
             session.skills_index_snapshot = None;
             session.plugins_snapshot = None;
+            session.model_profiles_snapshot = None;
+            session.mcp_tools_snapshot = None;
             session.last_usage = None;
             cancel
         };
@@ -1134,6 +1226,7 @@ impl ClinicalEngine {
             auto_compact_percent: cfg.auto_compact_percent,
             input_modalities: cfg.input_modalities,
             plugins,
+            mcp_servers: self.mcp.summary().servers,
         }
     }
 
@@ -1715,6 +1808,8 @@ impl ClinicalEngine {
                     session.clinician_instructions_snapshot = None;
                     session.skills_index_snapshot = None;
                     session.plugins_snapshot = None;
+                    session.model_profiles_snapshot = None;
+                    session.mcp_tools_snapshot = None;
                     session.last_usage = None;
                     cancel.into_iter().collect()
                 } else {
@@ -1735,6 +1830,8 @@ impl ClinicalEngine {
                 default_entry.clinician_instructions_snapshot = None;
                 default_entry.skills_index_snapshot = None;
                 default_entry.plugins_snapshot = None;
+                default_entry.model_profiles_snapshot = None;
+                default_entry.mcp_tools_snapshot = None;
                 default_entry.last_usage = None;
 
                 for (key, session) in store.by_key.iter_mut() {
@@ -1750,6 +1847,8 @@ impl ClinicalEngine {
                     session.clinician_instructions_snapshot = None;
                     session.skills_index_snapshot = None;
                     session.plugins_snapshot = None;
+                    session.model_profiles_snapshot = None;
+                    session.mcp_tools_snapshot = None;
                     session.last_usage = None;
                 }
                 out
@@ -1971,6 +2070,8 @@ impl ClinicalEngine {
             cached_snapshot,
             cached_skills_snapshot,
             cached_plugins,
+            cached_profiles_snapshot,
+            cached_mcp_snapshot,
             should_auto_compact,
         ) = {
             let mut store = self.lock_sessions();
@@ -1993,6 +2094,8 @@ impl ClinicalEngine {
             let snapshot = session.clinician_instructions_snapshot.clone();
             let skills_snapshot = session.skills_index_snapshot.clone();
             let plugins_snapshot = session.plugins_snapshot.clone();
+            let profiles_snapshot = session.model_profiles_snapshot.clone();
+            let mcp_snapshot = session.mcp_tools_snapshot.clone();
             let prior_history = session.history.clone();
 
             let high_watermark_hit = session.context_window_tokens.is_some_and(|win| {
@@ -2015,11 +2118,14 @@ impl ClinicalEngine {
                 snapshot,
                 skills_snapshot,
                 plugins_snapshot,
+                profiles_snapshot,
+                mcp_snapshot,
                 high_watermark_hit && can_fold,
             )
         };
 
-        let (clinician_instructions, plugins, skills_index, source_root) = if tools_enabled {
+        let (clinician_instructions, plugins, skills_index, source_root, mcp_tools) =
+            if tools_enabled {
             let clinician_instructions = match cached_snapshot {
                 Some(snap) => snap,
                 None => {
@@ -2063,9 +2169,26 @@ impl ClinicalEngine {
                     return Err(err);
                 }
             };
-            (clinician_instructions, plugins, skills_index, source_root)
+            let mcp_tools = match cached_mcp_snapshot {
+                Some(snap) => snap,
+                None => {
+                    let loaded = self.mcp.current_tools();
+                    let mut store = self.lock_sessions();
+                    if let Some(session) = store.by_key.get_mut(&session_key) {
+                        session.mcp_tools_snapshot = Some(Arc::clone(&loaded));
+                    }
+                    loaded
+                }
+            };
+            (clinician_instructions, plugins, skills_index, source_root, mcp_tools)
         } else {
-            (None, Arc::new(PluginRegistry::empty()), None, None)
+            (
+                None,
+                Arc::new(PluginRegistry::empty()),
+                None,
+                None,
+                Arc::new(Vec::new()),
+            )
         };
 
         let transcript_store = cfg.data_dir.as_ref().map(TranscriptStore::new);
@@ -2103,6 +2226,18 @@ impl ClinicalEngine {
             }
         }
 
+        let model_profiles = match cached_profiles_snapshot {
+            Some(snap) => snap,
+            None => {
+                let loaded = cfg.model_profiles.clone();
+                let mut store = self.lock_sessions();
+                if let Some(session) = store.by_key.get_mut(&session_key) {
+                    session.model_profiles_snapshot = Some(loaded.clone());
+                }
+                loaded
+            }
+        };
+
         let active_binding = Arc::new(RwLock::new(ActiveCaseBinding {
             case_id: canonical_case_id.clone(),
             case_name: case_name.clone(),
@@ -2110,6 +2245,9 @@ impl ClinicalEngine {
             branch: branch_handle.clone(),
         }));
         let cases_root = self.cases_root_dir().ok();
+        let active_provider = self.current_provider();
+        let mut tool_app_config = cfg.clone();
+        tool_app_config.model_profiles = model_profiles;
         let tool_ctx = ToolContext {
             case_repo,
             branch: branch_handle,
@@ -2119,6 +2257,12 @@ impl ClinicalEngine {
             transcript: transcript_store.clone(),
             plugins,
             plugins_dir: cfg.effective_plugins_dir(),
+            cancel: cancel.clone(),
+            provider: Some(Arc::clone(&active_provider)),
+            app_config: Some(tool_app_config),
+            skills_index: skills_index.clone(),
+            subagent_depth: 0,
+            mcp_tools,
         };
         let registry = if tools_enabled {
             ToolRegistry::for_context(&tool_ctx)
@@ -2153,7 +2297,6 @@ impl ClinicalEngine {
 
         let (tx, rx) = mpsc::channel::<StreamEvent>(STREAM_CHANNEL_CAPACITY);
         let (done_tx, done_rx) = oneshot::channel::<()>();
-        let active_provider = self.current_provider();
         let runtime = AgentRuntime::with_default_config(Arc::clone(&active_provider));
         let engine_for_task = Arc::clone(self);
         let turn_guard = EngineTurnGuard {

@@ -22,11 +22,11 @@ struct ListSourcesArgs {
 pub struct ListSourcesTool;
 
 impl Tool for ListSourcesTool {
-    fn name(&self) -> &'static str {
+    fn name(&self) -> &str {
         "list_sources"
     }
 
-    fn description(&self) -> &'static str {
+    fn description(&self) -> &str {
         "只读列举已挂载真源文本文件（主源、命名源、插件源），可按路径前缀或大小写不敏感子串过滤并分页；返回总数、命中数、当前页文件与截断续读提示。"
     }
 
@@ -114,11 +114,11 @@ struct SearchSourceArgs {
 pub struct SearchSourceTool;
 
 impl Tool for SearchSourceTool {
-    fn name(&self) -> &'static str {
+    fn name(&self) -> &str {
         "search_source"
     }
 
-    fn description(&self) -> &'static str {
+    fn description(&self) -> &str {
         "在只读教材/指南源目录中按子串或正则全文检索（返回相对路径、行号、片段与实时 sha256）。"
     }
 
@@ -177,11 +177,11 @@ struct ReadSourceArgs {
 pub struct ReadSourceTool;
 
 impl Tool for ReadSourceTool {
-    fn name(&self) -> &'static str {
+    fn name(&self) -> &str {
         "read_source"
     }
 
-    fn description(&self) -> &'static str {
+    fn description(&self) -> &str {
         "按相对路径与起止行号只读读取教材/指南原文及实时 sha256（单次最多 200 行 / 24 KiB，超出时返回 truncated 与续读 hint；支持 UTF-8/BOM/GBK/UTF-16）。"
     }
 
@@ -230,11 +230,11 @@ struct VerifyQuoteArgs {
 pub struct VerifyQuoteTool;
 
 impl Tool for VerifyQuoteTool {
-    fn name(&self) -> &'static str {
+    fn name(&self) -> &str {
         "verify_quote"
     }
 
-    fn description(&self) -> &'static str {
+    fn description(&self) -> &str {
         "确定性核验引文是否逐字出自指定源文件（仅做极薄换行/空白归一化，不做全半角/标点折算），返回 PASS/UNVERIFIED/FAIL 及原文上下文。"
     }
 

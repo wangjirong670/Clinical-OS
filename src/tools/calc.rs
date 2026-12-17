@@ -406,11 +406,11 @@ fn eval_builtin_fn(name: &str, args: &[f64]) -> Result<f64, String> {
 pub struct CalcTool;
 
 impl Tool for CalcTool {
-    fn name(&self) -> &'static str {
+    fn name(&self) -> &str {
         "calc"
     }
 
-    fn description(&self) -> &'static str {
+    fn description(&self) -> &str {
         "确定性算术求值器（支持四则运算、括号、幂、round/min/max/abs），用于临床评分与剂量/百分比复核。"
     }
 

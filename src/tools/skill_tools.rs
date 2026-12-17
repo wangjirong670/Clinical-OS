@@ -13,11 +13,11 @@ struct ReadSkillArgs {
 pub struct ReadSkillTool;
 
 impl Tool for ReadSkillTool {
-    fn name(&self) -> &'static str {
+    fn name(&self) -> &str {
         "read_skill"
     }
 
-    fn description(&self) -> &'static str {
+    fn description(&self) -> &str {
         "按名称读取已加载专科或内置技能的完整指引正文（SKILL.md）。支持 <plugin>:<skill> 全限定名或全局唯一的短名称 <skill>。"
     }
 

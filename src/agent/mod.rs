@@ -20,13 +20,13 @@ pub mod compact;
 pub mod normalize;
 pub mod parallel;
 
-const DEFAULT_TOOL_TIMEOUT: Duration = Duration::from_secs(60);
+pub const DEFAULT_TOOL_TIMEOUT: Duration = Duration::from_secs(60);
 const DEFAULT_REPEAT_WARNING_THRESHOLD: usize = 3;
 const STEP_EVENT_CHANNEL_CAPACITY: usize = 128;
 
 /// Configuration for [`AgentRuntime`].
 ///
-/// Per `AGENTS.md` Principle 2, there is deliberately NO
+/// Per `AGENTS.md` Principle 2 and `06-v0.2-plan.md` §3.3, there is deliberately NO
 /// `max_tool_steps` hard cap. Repeated identical calls only emit a high-visibility
 /// `StreamEvent::LoopWarning` banner for the human to decide whether to stop.
 #[derive(Debug, Clone)]
@@ -88,6 +88,16 @@ impl AgentRuntime {
 
     pub fn with_default_config(provider: Arc<dyn Provider>) -> Self {
         Self::new(provider, AgentConfig::default())
+    }
+
+    /// Builds a runtime whose executor hard-rejects any non-read-only tool.
+    pub fn new_read_only(provider: Arc<dyn Provider>, config: AgentConfig) -> Self {
+        let executor = ToolExecutor::new_read_only(config.tool_timeout);
+        Self {
+            provider,
+            executor,
+            config,
+        }
     }
 
     /// Execute a full streaming agent turn starting from `initial_history` (which should

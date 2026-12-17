@@ -17,7 +17,7 @@ use crate::provider::models_probe::ModelMetadata;
 use super::render::{
     display_width, format_token_count, pad_right_display_width, render_branch_files,
     render_branch_preview, render_branches_list, render_cases_list, render_main_history,
-    render_merge_outcome, render_plugins_list, short_oid, AnsiPalette,
+    render_mcp_summary, render_merge_outcome, render_plugins_list, short_oid, AnsiPalette,
 };
 use super::repl::SlashHelper;
 
@@ -122,6 +122,7 @@ pub async fn handle_slash_command(
             let plugins = state.engine.list_plugins();
             println!("{}", render_plugins_list(&plugins, &state.palette));
         }
+        "/mcp" => handle_mcp_cmd(rest, state).await,
         "/review" | "/diff" => handle_review_cmd(state),
         "/merge" => handle_merge_cmd(state, rl),
         "/context" => handle_context_cmd(state),
@@ -156,6 +157,7 @@ fn print_help(p: &AnsiPalette) {
             "真源与模型",
             &[
                 ("/plugins", "列出已加载专科插件、技能与只读真源"),
+                ("/mcp [reload]", "查看已连接 MCP Server 与工具清单，或重新发现连接"),
                 ("/source [list|add <路径> [别名]|rm <别名>]", "管理持久化多目录只读真源（source:<别名>/...）"),
                 ("/model [status|probe|set]", "查看、实时探测 /models 或交互切换模型"),
             ],
@@ -187,6 +189,29 @@ fn print_help(p: &AnsiPalette) {
             let padded = pad_right_display_width(cmd, col_width);
             println!("    {}{}", p.cyan(&padded), p.dim(desc));
         }
+    }
+}
+
+async fn handle_mcp_cmd(rest: &str, state: &ReplState) {
+    let sub = rest.trim();
+    if sub.eq_ignore_ascii_case("reload") {
+        state.engine.reload_mcp().await;
+        let summary = state.engine.mcp_summary();
+        println!("{}", render_mcp_summary(&summary, &state.palette));
+        println!(
+            "{}",
+            state.palette.yellow(
+                "MCP 工具表已重新发现连接；当前会话保持旧工具快照，请运行 /clear 或新开会话启用新工具集。"
+            )
+        );
+    } else if sub.is_empty() {
+        if !state.engine.mcp_summary().initialized {
+            state.engine.ensure_mcp_initialized().await;
+        }
+        let summary = state.engine.mcp_summary();
+        println!("{}", render_mcp_summary(&summary, &state.palette));
+    } else {
+        println!("{}", state.palette.yellow("用法: /mcp 或 /mcp reload"));
     }
 }
 
@@ -1468,6 +1493,21 @@ async fn handle_model_cmd(
                     v.input_modalities.join(", ")
                 }
             );
+            if !v.model_profiles.is_empty() {
+                println!(
+                    "  model_profiles:      （只读展示；在 config.json 的 model_profiles 中配置）"
+                );
+                for mp in &v.model_profiles {
+                    println!(
+                        "    - {}: {} / {} (env={}, 密钥{})",
+                        mp.name,
+                        mp.provider,
+                        mp.model,
+                        mp.api_key_env,
+                        if mp.key_ready { "已就绪" } else { "未配置" }
+                    );
+                }
+            }
             println!(
                 "  持久化状态:          {}",
                 if v.persisted {
