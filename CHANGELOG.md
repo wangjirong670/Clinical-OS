@@ -4,11 +4,18 @@ All notable changes to **Clinical-OS** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.4.2] - 2026-12-17
+
+### Added
+- Full English editions of [`AGENTS.md`](AGENTS.md) and [`INVARIANTS.md`](INVARIANTS.md) paired with symmetric Chinese editions ([`AGENTS.zh-CN.md`](AGENTS.zh-CN.md) and [`INVARIANTS.zh-CN.md`](INVARIANTS.zh-CN.md)).
+- Verbatim `HTTP 422 Unprocessable Entity` red-light hard-block JSON response captured from the `v0.4.2` binary in both `README.md` and `README.zh-CN.md`.
+- Lightweight repository maintenance templates (`.github/dependabot.yml`, `.github/PULL_REQUEST_TEMPLATE.md`, `.github/ISSUE_TEMPLATE/`).
 
 ### Changed
-- Clarified UI-agnostic core positioning across documentation: the pure-Rust kernel and HTTP/SSE JSON API are fixed core invariants, while the clinician-facing frontend form (CLI / GUI / multi-client) remains open and decoupled; the bundled CLI is explicitly positioned as a lightweight Reference CLI.
-- Replaced the terminal-styled demo graphic in README with a clean UI-agnostic conceptual flow schematic (`docs/assets/red-light-gate-diagram.png`) matching the real `examples/demo-guideline/analgesia_demo.md` red-light `HTTP 422` / `CLI Exit 3` hard block.
+- Adopted explicit **UI-agnostic core** positioning across `Cargo.toml`, `CITATION.cff`, `README.md`, `README.zh-CN.md`, `AGENTS.md`, and `INVARIANTS.md` (removed `command-line-utilities` category from `Cargo.toml`; positioned the bundled CLI as a lightweight Reference CLI decoupled from undecided future frontend forms).
+- Replaced the terminal-styled demo graphic with a UI-agnostic conceptual flow schematic (`docs/assets/red-light-gate-diagram.png`) and updated the repository Social Preview banner.
+- Reframed the 6-case longitudinal table as an **Internal Exploratory Evaluation** with explicit methodology, date, model, and reproducibility boundaries; added explicit `v0.4.2` counting baselines for LOC and automated tests.
+- Aligned planned roadmap milestones to strict SemVer (`v0.5.0` / `v0.6.0`), added maintainer-interpretation / not-legal-advice wording to the AGPL-3.0 scope summary, and clarified commercial licensing contact via the individual copyright holder (`wangjirong670`).
 - Standardized remaining internal CLI labels, plugin metadata comments, and tool descriptions to neutral open-specification terminology.
 
 ## [0.4.1] - 2026-12-17

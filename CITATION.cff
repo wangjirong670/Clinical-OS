@@ -7,7 +7,7 @@ authors:
     alias: "wangjirong670"
 repository-code: "https://github.com/wangjirong670/Clinical-OS"
 url: "https://github.com/wangjirong670/Clinical-OS"
-abstract: "An AI-native clinical operating system built in pure Rust around an immutable Git clinical ledger (gix), a deterministic three-light verification gate (PASS / UNVERIFIED / FAIL), and a human confirm-and-record boundary with accounting trichotomy."
+abstract: "A UI-agnostic AI-native clinical operating system core built in pure Rust around an immutable Git clinical ledger (gix), a deterministic three-light verification gate (PASS / UNVERIFIED / FAIL), and a human confirm-and-record boundary with accounting trichotomy."
 keywords:
   - clinical-ai
   - medical-ai
@@ -19,5 +19,5 @@ keywords:
   - immutable-ledger
 license: "AGPL-3.0-only"
 doi: "10.5281/zenodo.25309305"
-version: "0.4.1"
+version: "0.4.2"
 date-released: "2026-12-17"
