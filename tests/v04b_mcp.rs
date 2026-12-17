@@ -736,9 +736,16 @@ async fn oversized_mcp_output_spills_out_of_repo_and_read_attachment_paginates()
     assert!(!big_out.content.contains("LINE-01999"));
     let spill_path = PathBuf::from(big_json["path"].as_str().unwrap());
     assert!(spill_path.is_file());
-    assert!(spill_path.starts_with(tmp.path.join("mcp_outputs")));
-    assert!(!spill_path.starts_with(&cases_dir));
-    assert!(!spill_path.starts_with(&sources_dir));
+    let expected_mcp_outputs = dunce::canonicalize(tmp.path.join("mcp_outputs")).unwrap();
+    let canonical_spill_path = dunce::canonicalize(&spill_path).unwrap();
+    assert!(
+        canonical_spill_path.starts_with(&expected_mcp_outputs),
+        "spill_path={} not under {}",
+        canonical_spill_path.display(),
+        expected_mcp_outputs.display()
+    );
+    assert!(!canonical_spill_path.starts_with(dunce::canonicalize(&cases_dir).unwrap()));
+    assert!(!canonical_spill_path.starts_with(dunce::canonicalize(&sources_dir).unwrap()));
     assert_eq!(spill_path.file_name().unwrap().to_str().unwrap(), format!("{expected_sha}.txt"));
     assert_eq!(fs::read_to_string(&spill_path).unwrap(), expected_text);
     // Out-of-repo spill never enters the case repo directory.
@@ -789,7 +796,13 @@ async fn oversized_mcp_output_spills_out_of_repo_and_read_attachment_paginates()
     let png_path = PathBuf::from(img["path"].as_str().unwrap());
     assert!(png_path.is_file());
     assert_eq!(png_path.file_name().unwrap().to_str().unwrap(), format!("{png_sha}.png"));
-    assert!(png_path.starts_with(tmp.path.join("mcp_outputs")));
+    let canonical_png_path = dunce::canonicalize(&png_path).unwrap();
+    assert!(
+        canonical_png_path.starts_with(&expected_mcp_outputs),
+        "png_path={} not under {}",
+        canonical_png_path.display(),
+        expected_mcp_outputs.display()
+    );
     assert_eq!(fs::read(&png_path).unwrap(), png_expected);
     let b64 = encode_base64(&png_expected);
     assert!(!png_out.content.contains(&b64), "base64 leaked into ToolOutput");
