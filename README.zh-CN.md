@@ -1,6 +1,6 @@
 # Clinical-OS
 
-**面向人工智能时代的原生临床操作系统 —— 纯 Rust 单二进制构建，以不可变 `gix` Git 临床账本、确定性红黄绿三灯验真门禁与人类「确认·留痕」权责边界为核心。**
+**面向人工智能时代的原生临床操作系统内核 —— 纯 Rust 单二进制构建，前端形态解耦，以不可变 `gix` Git 临床账本、确定性红黄绿三灯验真门禁与人类「确认·留痕」权责边界为核心。**
 
 [![License: AGPL-3.0-only](https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg)](LICENSE)
 [![Version](https://img.shields.io/badge/release-v0.4.1-brightgreen.svg)](https://github.com/wangjirong670/Clinical-OS/releases)
@@ -33,7 +33,7 @@
 
 ```mermaid
 flowchart LR
-    U["临床医生（物理传感 · 操作执行 · 权责承载）"] --> REPL["原生终端 CLI / 纯 HTTP+SSE JSON API"]
+    U["临床医生（物理传感 · 操作执行 · 权责承载）"] --> REPL["解耦交互壳（当前参考 CLI / 未来 GUI 均走 HTTP+SSE API）"]
     REPL --> AG["AI Agent 运行时（正交原语工具 + Prompt Cache）"]
     SRC["原址只读外部真源（实时 sha256）"] -. "search / read / verify_quote" .-> AG
     PLG["标准专科 Plugin（.claude-plugin / SKILL.md / sources）"] -. "渐进式披露" .-> AG
@@ -69,11 +69,11 @@ flowchart LR
 
 ---
 
-## 红灯硬阻断实景（30 秒直击）
+## 红灯硬阻断机制（核心验真流程示意图）
 
-以下为 `clinical-os review` 与 `clinical-os merge` 针对仓库内置合成指南 `examples/demo-guideline/analgesia_demo.md` 的真实终端输出：**主张 1** 逐字命中并自动展开原文上下行上下文（防绿灯麻痹）；**主张 2** 将氯吡格雷停药窗口从 `7 full calendar days` 篡改为 `3 full calendar days`，在字符级当场证伪——**即便强制传入 `--ack-unverified`，`merge` 依然以退出码 `3` / HTTP `422` 物理阻断，`refs/heads/main` 零污染。**
+以下为 Clinical-OS 纯 Rust 内核对照仓内合成指南 `examples/demo-guideline/analgesia_demo.md` 执行确定性三灯校验的机制示意图（与具体 CLI / GUI 前端无关）：**主张 1**（`q-renal`）逐字命中并自动展开原文上下行上下文（防绿灯麻痹）；**主张 2**（`q-clopidogrel`）将氯吡格雷停药窗口从 `7 full calendar days` 篡改为 `3 full calendar days`，在字符偏移 52 处当场证伪——**即便强制传入强合标志（`--ack-unverified` / `acknowledge_unverified: true`），`MainGate` 依然以 HTTP `422` / CLI 退出码 `3`（`verification_failed_blocked`）物理硬阻断，`refs/heads/main` 零污染。**
 
-![Clinical-OS 确定性红灯硬阻断实景（CLI Exit 3 / HTTP 422）](docs/assets/red-light-block-demo.png)
+![Clinical-OS 确定性红灯硬阻断机制示意图（HTTP 422 / CLI Exit 3）](docs/assets/red-light-gate-diagram.png)
 
 ---
 
@@ -94,8 +94,8 @@ flowchart LR
 
 ## 核心工程架构
 
-- **纯 Rust 单二进制（约 2.8 万行源码）**：零前端构建链、零外部 `git` 命令依赖、零私有数据锁死（病例即标准 Git 仓库，会话轨迹为仓外只读追加 JSONL）。
-- **原生终端 CLI + 零前端纯 HTTP/SSE JSON API**：开箱即用流式终端 REPL 与无头 `-p`；也支持 `serve --port 0` 作为纯 JSON/SSE 后端供任意独立桌面端/客户端对接。
+- **纯 Rust 前端无关内核（约 2.8 万行源码）**：单文件独立二进制，零外部 `git` 命令依赖、零私有数据锁死（病例即标准 Git 仓库，会话轨迹为仓外只读追加 JSONL）。
+- **前端形态解耦 + 纯 HTTP/SSE JSON API**：面向临床的最终交互形态（继续深化 CLI/TUI、独立桌面 GUI 还是多端工作台）**目前尚未定型，且严格不属于系统不变量**。现阶段仅随内核内置一套轻量**参考 CLI 入口**（流式 REPL、无头 `-p`、0-LLM 子命令）及纯 HTTP/SSE JSON API 服务（`serve --port 0`），方便后续任意前端形态无痛插拔。
 - **三大标准上游 LLM 协议**：`openai-chat`（OpenAI Chat Completions 及兼容本地/云端接口）、`openai-responses`（含 `prompt_cache_key`）、`anthropic-messages`（严守 2~3 个稳定 `cache_control: ephemeral` 断点），外加离线 `mock`。
 - **专科无关的标准 Plugin 体系**：内核绝不写死任何专科代码，按统一标准目录即插即用：
   ```text
@@ -119,7 +119,7 @@ flowchart LR
 # 1. 零 API Key 离线验货（内置 mock Provider + 确定性 calc 工具）
 ./clinical-os --provider mock -p "[tool-calc] 计算 JOA 改善率" --output-format stream-json
 
-# 2. 启动临床原生终端 REPL
+# 2. 启动参考 CLI 交互式 REPL
 #    自动识别 DEEPSEEK_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY（或 ./.env），
 #    读取 ~/.clinical-os/config.json，或进入可跳过的 3 步首次引导
 ./clinical-os
@@ -173,11 +173,11 @@ cargo run --bin clinical-os -- plugins
 
 ## 演进方向
 
-- **`v0.4.x`（当前系列）**：完整纯 Rust 内核（`gix` 双父账本、三灯门禁、原址只读源、三大标准 LLM 协议、Prompt Cache 与 `/compact`、标准 Plugin 与 `builtin:plugin-author`、仓外多模态附件）+ 原生终端 CLI + 纯 HTTP/SSE JSON API 后端。
+- **`v0.4.x`（当前系列）**：完整纯 Rust 无头内核（`gix` 双父账本、三灯门禁、原址只读源、三大标准 LLM 协议、Prompt Cache 与 `/compact`、标准 Plugin 与 `builtin:plugin-author`、仓外多模态附件）+ 纯 HTTP/SSE JSON API 后端 + 轻量参考 CLI 入口。
 - **下一阶段（按真实临床瓶颈按需开启，死守极薄内核）**：
   - `v0.4a`：只读 Subagent 上下文隔离（`ToolAccess::ReadOnly`，无任何写分支/写主账权限），用于翻阅厚重教材与异族模型红队审稿；
   - `v0.4b`：标准 `.mcp.json` MCP 客户端，挂载外部确定性 PDF/OCR 解析、文献检索与专科计算器；
-  - 对接纯 HTTP/SSE JSON API 的独立桌面客户端。
+  - 开放前端形态探索（最终面向临床的 CLI / GUI / 多端客户端形态尚未定型，均经由开放 HTTP/SSE JSON API 与核心解耦演进）。
 
 ---
 

@@ -41,7 +41,7 @@
 2. **不变量 2 · 确定性验真三灯门禁**：只有确定性代码判 `PASS / UNVERIFIED / FAIL`（绝不用正则/关键词猜正文，绝不做激进标点/全半角归一化）；**🔴 FAIL 硬阻断**、**🟡 UNVERIFIED 绝不 fail-open**（缺源/哈希变更须人类勾选知情强合；0 项纯临床记录诚实记 `UNVERIFIED` 但免打勾防黄灯疲劳）、**🟢 PASS 放行**；校验报告存 `gix notes`（`refs/notes/clinical-verify`）绑定 Commit SHA，零污染病历文件树。
 3. **不变量 3 · 确认·留痕与会计三分法**：本开源探索研究阶段**严禁使用“实名签核”或“电子签名”**，统一称「**确认·留痕**（Confirm · Record）」；双父合入 `main` 采用会计三分法（`visit` 正常演化 / `estimate-change` 估计变更 / `correction` 红字冲正永久保留旧记录），并显式分离临床业务发生时间与过账时间。
 4. **存储、专科插件与缓存地基**：病例仓由纯 Rust `gix`（零网络裁剪、纯 ODB + 内存覆盖层干跑）驱动；完整对话、思考流与工具轨迹存仓外 `jsonl`（按仓内稳定 ID 索引，绝不入病历树）；内核永久专科无关，专科只读源/Skill/工具统一下沉为标准 Plugin（`.claude-plugin/plugin.json` + `skills/` + `sources/`，`sources/` 真源严禁模型手改；多模态原图与对话附件绝不直接判绿灯）；严守 Prompt Cache 静态前缀律、阶梯式压缩（摘要仅作派生视图）与「严禁自动提炼野生临床记忆绕开 `main`」红线。
-5. **工程形态与安全边界**：纯 Rust 核心引擎 + 零前端纯 HTTP/SSE JSON API 后端（`serve --port 0`）+ 原生终端 CLI（不上前端构建链）；LLM 接入统一三大标准协议（OpenAI Chat Completions / OpenAI Responses / Anthropic Messages）；评测严禁关键词或正则判分；严禁提交 `.env`、明文密钥、受版权保护的教材全文或真实患者隐私数据。
+5. **工程形态与安全边界**：纯 Rust 无头核心引擎 + 纯 HTTP/SSE JSON API 后端（`serve --port 0`）+ 当前阶段轻量参考 CLI（最终面向临床的前端形态——无论是 CLI 还是独立 GUI——均尚未定型，严格与核心通过开放协议解耦，核心仓不耦合前端构建链）；LLM 接入统一三大标准协议（OpenAI Chat Completions / OpenAI Responses / Anthropic Messages）；评测严禁关键词或正则判分；严禁提交 `.env`、明文密钥、受版权保护的教材全文或真实患者隐私数据。
 6. **反过度工程刹车线（极薄运行时铁律）**：宁薄勿厚。不为虚构的极端对抗场景堆砌过度防御代码，只解决真实使用暴露的故障与明确违背不变量的缺陷。
 7. **只造工具，不设行为规则（内核反软规训铁律）**：权限与安全红线一律靠**类型系统与确定性代码硬隔离**（`BranchHandle` / `MainGate`、`sources/` 只读），不靠口头提醒维持。内核层（代码、System Prompt、工具 `description`）只提供正交原语工具并客观陈述参数/返回契约与物理红线，严禁编写静态流程锁或调用顺序说教。专科诊疗方法论与医生个人偏好仅归可选外置层（Plugin `SKILL.md` 与纯人写 `CLINICIAN.md`），由人按需挂载、由模型自主参考。
 

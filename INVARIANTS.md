@@ -94,8 +94,8 @@
 
 ## 三、工程形态与「明确不抄清单」
 
-### 当前形态（`v0.4.0`）
-- **纯 Rust 单二进制**：核心引擎（`ledger` / `source` / `agent` / `provider` / `plugins` / `tools` / `engine`）+ 零前端纯 HTTP/SSE JSON API 后端（`serve --port 0`）+ 原生终端 CLI（流式内联 REPL、无头 `-p`、0-LLM 确定性原子子命令）。
+### 当前形态（`v0.4.x`）
+- **纯 Rust 前端无关内核单二进制**：核心引擎（`ledger` / `source` / `agent` / `provider` / `plugins` / `tools` / `engine`）+ 纯 HTTP/SSE JSON API 后端（`serve --port 0`）+ 轻量参考 CLI 入口（流式内联 REPL、无头 `-p`、0-LLM 确定性原子子命令）。最终前端形态（CLI / GUI / 多端客户端）尚未定型，严格属于非不变量并经由开放协议与核心解耦。
 - **三大标准 LLM 协议**：`openai-chat`（OpenAI Chat Completions）、`openai-responses`（OpenAI Responses API）、`anthropic-messages`（Anthropic Messages API），以及离线确定性 `mock`。
 
 ### 明确不抄清单（防跑偏护栏）

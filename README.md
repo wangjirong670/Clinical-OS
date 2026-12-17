@@ -1,6 +1,6 @@
 # Clinical-OS
 
-**An AI-Native Clinical Operating System — built in pure Rust around an immutable Git clinical ledger (`gix`), a deterministic three-light verification gate, and a human confirm-and-record boundary.**
+**An AI-Native Clinical Operating System Core — built in pure Rust as a UI-agnostic runtime around an immutable Git clinical ledger (`gix`), a deterministic three-light verification gate, and a human confirm-and-record boundary.**
 
 [![License: AGPL-3.0-only](https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg)](LICENSE)
 [![Version](https://img.shields.io/badge/release-v0.4.1-brightgreen.svg)](https://github.com/wangjirong670/Clinical-OS/releases)
@@ -33,7 +33,7 @@ Most "medical AI" products fail structurally for one of two opposite reasons:
 
 ```mermaid
 flowchart LR
-    U["Clinician (Physical Sensing & Authority)"] --> REPL["Native CLI / Pure HTTP+SSE API"]
+    U["Clinician (Physical Sensing & Authority)"] --> REPL["Decoupled Frontend (Reference CLI / Future GUI) via HTTP+SSE API"]
     REPL --> AG["AI Agent Loop (BTreeMap Tools + Prompt Cache)"]
     SRC["Read-Only External Sources (Live sha256)"] -. "search / read / verify_quote" .-> AG
     PLG["Specialty Plugins (.claude-plugin / SKILL.md / sources)"] -. "Progressive Disclosure" .-> AG
@@ -69,11 +69,11 @@ flowchart LR
 
 ---
 
-## Red-Light Hard Block in Action (30-Second Visual)
+## Red-Light Hard Block (Conceptual Architecture Flow)
 
-Real output from `clinical-os review` and `clinical-os merge` against `examples/demo-guideline/analgesia_demo.md`: **Claim 1** passes verbatim with surrounding source context rendered automatically; **Claim 2** tampers clopidogrel washout from `7 full calendar days` to `3 full calendar days` and is caught at character offset 52 — **`merge` physically blocks with Exit `3` / HTTP `422` even when `--ack-unverified` is passed, leaving `refs/heads/main` untouched.**
+Schematic of the deterministic core verifying a working-branch draft against `examples/demo-guideline/analgesia_demo.md` (independent of CLI or future GUI frontends): **Claim 1** (`q-renal`) passes verbatim with surrounding source context rendered automatically; **Claim 2** (`q-clopidogrel`) tampers clopidogrel washout from `7 full calendar days` to `3 full calendar days` and is caught at character offset 52 — **`MainGate` physically rejects posting with HTTP `422` / CLI Exit `3` (`verification_failed_blocked`) even when override flags (`--ack-unverified` / `acknowledge_unverified: true`) are passed, leaving `refs/heads/main` untouched.**
 
-![Clinical-OS deterministic red-light hard block (CLI Exit 3 / HTTP 422)](docs/assets/red-light-block-demo.png)
+![Clinical-OS deterministic red-light hard block schematic (HTTP 422 / CLI Exit 3)](docs/assets/red-light-gate-diagram.png)
 
 ---
 
@@ -94,8 +94,8 @@ Evaluated on the same pure-Rust ledger, read-only source, and agent kernel shipp
 
 ## Core Architecture
 
-- **Single Pure-Rust Binary (`~28k LOC`)**: Zero frontend build chain, zero external `git` binary dependency, zero hidden database lock-in (cases are standard Git repositories; transcripts are append-only out-of-repo JSONL).
-- **Native Terminal CLI + Pure HTTP/SSE JSON API**: Run directly in your terminal with streaming REPL and headless `-p`, or launch `serve --port 0` as a pure API daemon for any independent desktop or mobile client.
+- **Pure-Rust UI-Agnostic Core (`~28k LOC`)**: Standalone single binary with zero external `git` binary dependency and zero hidden database lock-in (cases are standard Git repositories; transcripts are append-only out-of-repo JSONL).
+- **Decoupled Frontend & Pure HTTP/SSE JSON API**: The clinician-facing UI form (evolved CLI/TUI, native desktop GUI, or web workstation) is **deliberately undecided and decoupled from core invariants**. Today, Clinical-OS bundles a lightweight **Reference CLI** (streaming REPL, headless `-p`, and 0-LLM subcommands) alongside a pure HTTP/SSE JSON API daemon (`serve --port 0`) so any future frontend can plug in cleanly.
 - **Three Standard Upstream LLM Protocols**:
   - `openai-chat` (OpenAI Chat Completions & compatible local/cloud servers)
   - `openai-responses` (OpenAI Responses API with `prompt_cache_key`)
@@ -123,7 +123,7 @@ Download the standalone single binary (~7–8 MB, no Rust toolchain required) fr
 # 1. Offline verification (zero API keys required)
 ./clinical-os --provider mock -p "[tool-calc] calculate JOA recovery rate" --output-format stream-json
 
-# 2. Launch the interactive clinical terminal REPL
+# 2. Launch the interactive Reference CLI REPL
 #    Auto-detects DEEPSEEK_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY (or ./.env),
 #    loads ~/.clinical-os/config.json, or walks through an optional 3-step setup.
 ./clinical-os
@@ -177,11 +177,11 @@ cargo run --bin clinical-os -- plugins
 
 ## Roadmap
 
-- **`v0.4.x` (Current Release)**: Full pure-Rust kernel (`gix` ledger, three-light gate, read-only source engine, 3 LLM protocols, Prompt Cache + `/compact`, standard Plugins + `builtin:plugin-author`, out-of-repo multimodal attachments) + Native Terminal CLI + Pure HTTP/SSE API backend.
+- **`v0.4.x` (Current Release)**: Full pure-Rust headless kernel (`gix` ledger, three-light gate, read-only source engine, 3 LLM protocols, Prompt Cache + `/compact`, standard Plugins + `builtin:plugin-author`, out-of-repo multimodal attachments) + pure HTTP/SSE JSON API + lightweight Reference CLI.
 - **Next (Demand-Driven, Keeping the Core Thin)**:
   - `v0.4a`: Read-only Subagent context isolation (`ToolAccess::ReadOnly`, zero branch/main write authority) for heavy textbook synthesis and cross-model red-teaming.
   - `v0.4b`: Standard `.mcp.json` MCP client for external deterministic PDF/OCR parsers, literature tools, and specialty calculators.
-  - Independent desktop client consuming the pure HTTP/SSE JSON API.
+  - Open frontend exploration (final clinician-facing CLI / GUI / multi-client form remains deliberately unfixed and decoupled over the HTTP/SSE JSON API).
 
 ---
 

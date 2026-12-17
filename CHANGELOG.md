@@ -4,6 +4,13 @@ All notable changes to **Clinical-OS** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- Clarified UI-agnostic core positioning across documentation: the pure-Rust kernel and HTTP/SSE JSON API are fixed core invariants, while the clinician-facing frontend form (CLI / GUI / multi-client) remains open and decoupled; the bundled CLI is explicitly positioned as a lightweight Reference CLI.
+- Replaced the terminal-styled demo graphic in README with a clean UI-agnostic conceptual flow schematic (`docs/assets/red-light-gate-diagram.png`) matching the real `examples/demo-guideline/analgesia_demo.md` red-light `HTTP 422` / `CLI Exit 3` hard block.
+- Standardized remaining internal CLI labels, plugin metadata comments, and tool descriptions to neutral open-specification terminology.
+
 ## [0.4.1] - 2026-12-17
 
 ### Added
