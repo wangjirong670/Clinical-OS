@@ -36,7 +36,7 @@ flowchart LR
     U["Clinician (Physical Sensing & Authority)"] --> REPL["Decoupled Frontend (Reference CLI / Future GUI) via HTTP+SSE API"]
     REPL --> AG["AI Agent Loop (BTreeMap Tools + Prompt Cache)"]
     SRC["Read-Only External Sources (Live sha256)"] -. "search / read / verify_quote" .-> AG
-    PLG["Specialty Plugins (.claude-plugin / SKILL.md / sources)"] -. "Progressive Disclosure" .-> AG
+    PLG["Specialty Plugins (.claude-plugin / SKILL.md / sources / .mcp.json)"] -. "Progressive Disclosure + MCP" .-> AG
     AG -- "BranchHandle (Type-Level: Cannot Write main)" --> WB["Working Branch (100% Open, Template-Free)"]
     WB --> GATE{"Deterministic Three-Light Gate (Live Disk Re-Check)"}
     GATE -- "RED: FAIL (HTTP 422 Hard Block)" --> WB

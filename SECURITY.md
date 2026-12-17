@@ -4,8 +4,8 @@
 
 | Version | Supported |
 |---|---|
-| `0.4.x` | Yes |
-| `< 0.4.0` | No |
+| `0.5.x` | Yes |
+| `< 0.5.0` | No |
 
 ## Critical Invariant Scope
 
@@ -13,7 +13,7 @@ We treat any vulnerability that compromises Clinical-OS's core safety boundaries
 
 - **Main ledger isolation bypass**: Any path allowing an AI agent tool to write directly to `refs/heads/main` without passing through human-invoked `MainGate`.
 - **Verification gate bypass (fail-open)**: Any path allowing a deterministic `FAIL` (HTTP `422`) or stale/tampered source `UNVERIFIED` (HTTP `428`) state to silently pass as `PASS` or merge without explicit acknowledgement.
-- **Read-only source tampering**: Any tool path enabling model writes to mounted `sources/` directories.
+- **Read-only source & MCP boundary tampering**: Any tool path enabling model writes to mounted `sources/` directories or `.mcp.json`, allowing a read-only `subagent` to invoke write tools, or allowing external MCP outputs to pass as `verify_quote` 🟢 `PASS`.
 - **Secret / credential leakage**: Unintended leakage of API keys or `.env` values into terminal history, case Git repositories, or out-of-repo transcripts.
 
 ## Reporting a Vulnerability

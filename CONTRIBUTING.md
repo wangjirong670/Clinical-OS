@@ -7,8 +7,8 @@ Thank you for your interest in **Clinical-OS**. Before opening an issue or pull 
 All core changes are evaluated against three non-negotiable filters:
 
 1. **No ceiling code**: Do not add keyword routers, intent classifiers, hardcoded symptom trees, or static clinical workflows that depreciate as foundation models improve.
-2. **Tools, not soft rules**: Enforce safety and authority boundaries with Rust types and deterministic code (`BranchHandle` vs `MainGate`, read-only `sources/`), not prompt lectures or workflow locks.
-3. **Thin core**: Keep the core runtime specialty-agnostic, zero-frontend, and free of speculative defensive bloat. Specialty workflows belong in external Plugins (`SKILL.md` + `sources/`), not in the kernel.
+2. **Tools, not soft rules**: Enforce safety and authority boundaries with Rust types and deterministic code (`BranchHandle` vs `MainGate`, `ToolAccess::ReadOnly`, read-only `sources/` and `.mcp.json`), not prompt lectures or workflow locks.
+3. **Thin core**: Keep the core runtime specialty-agnostic, UI-agnostic, and free of speculative defensive bloat. Specialty workflows belong in external Plugins (`SKILL.md` + `sources/` + `.mcp.json`), not in the kernel.
 
 ## Copyright, AGPL-3.0, and Dual-Licensing CLA
 

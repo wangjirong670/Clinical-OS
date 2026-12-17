@@ -36,7 +36,7 @@ flowchart LR
     U["临床医生（物理传感 · 操作执行 · 权责承载）"] --> REPL["解耦交互壳（当前参考 CLI / 未来 GUI 均走 HTTP+SSE API）"]
     REPL --> AG["AI Agent 运行时（正交原语工具 + Prompt Cache）"]
     SRC["原址只读外部真源（实时 sha256）"] -. "search / read / verify_quote" .-> AG
-    PLG["标准专科 Plugin（.claude-plugin / SKILL.md / sources）"] -. "渐进式披露" .-> AG
+    PLG["标准专科 Plugin（.claude-plugin / SKILL.md / sources / .mcp.json）"] -. "渐进式披露 + MCP" .-> AG
     AG -- "BranchHandle（类型级无法写 main）" --> WB["工作分支（100% 开放，零模板枷锁）"]
     WB --> GATE{"确定性三灯门禁（实时回盘复核）"}
     GATE -- "红灯 FAIL（HTTP 422 物理硬阻断）" --> WB
