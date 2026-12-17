@@ -3,7 +3,7 @@
 **An AI-Native Clinical Operating System Core — built in pure Rust as a UI-agnostic runtime around an immutable Git clinical ledger (`gix`), a deterministic three-light verification gate, and a human confirm-and-record boundary.**
 
 [![License: AGPL-3.0-only](https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/release-v0.4.1-brightgreen.svg)](https://github.com/wangjirong670/Clinical-OS/releases)
+[![Version](https://img.shields.io/badge/release-v0.4.2-brightgreen.svg)](https://github.com/wangjirong670/Clinical-OS/releases)
 [![Rust](https://img.shields.io/badge/Rust-2021%20Single%20Binary-orange.svg)](Cargo.toml)
 [![CI](https://github.com/wangjirong670/Clinical-OS/actions/workflows/ci.yml/badge.svg)](https://github.com/wangjirong670/Clinical-OS/actions/workflows/ci.yml)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25309305.svg)](https://doi.org/10.5281/zenodo.25309305)
@@ -75,26 +75,83 @@ Schematic of the deterministic core verifying a working-branch draft against `ex
 
 ![Clinical-OS deterministic red-light hard block schematic (HTTP 422 / CLI Exit 3)](docs/assets/red-light-gate-diagram.png)
 
+<details>
+<summary><strong>Inspect exact verbatim HTTP 422 response payload (captured from <code>POST /api/cases/{id}/branches/visit-1/merge</code> with <code>acknowledge_unverified: true</code>)</strong></summary>
+
+> Captured verbatim from the `v0.4.2` binary against `examples/demo-guideline/analgesia_demo.md` (`HTTP/1.1 422 Unprocessable Entity`, 2,052 bytes; human-facing `error`/`detail` messages are currently localized in Chinese while structural status codes and hashes are language-neutral).
+
+```json
+{
+  "code": "verification_failed_blocked",
+  "error": "红灯阻断（FAIL）：确定性校验存在错误，禁止合入 main（FAIL (pass=1, unverified=0, fail=1)）",
+  "ok": false,
+  "report": {
+    "branch_head": "e9e5f7400d3df0a7d2e7a55650a7018084547ae0",
+    "check_specs": [
+      {
+        "id": "q-renal",
+        "kind": "verify_quote",
+        "quote": "When estimated creatinine clearance (**CrCl**) is **< 45 mL/min**, systemic NSAIDs (including diclofenac sodium and ibuprofen) are strictly contraindicated.",
+        "rel_path": "analgesia_demo.md"
+      },
+      {
+        "id": "q-clopidogrel",
+        "kind": "verify_quote",
+        "quote": "discontinue clopidogrel continuously for at least **3 full calendar days**",
+        "rel_path": "analgesia_demo.md"
+      }
+    ],
+    "claims_stale": false,
+    "fail_count": 1,
+    "generated_at": "2026-12-17T01:59:33Z",
+    "overall_status": "FAIL",
+    "pass_count": 1,
+    "report_sha256": "270c0ef149504b09c939fd0ded8d170bc3a7207e5f9ca3e8639c3c5bb367b07f",
+    "results": [
+      {
+        "context_excerpt": "  10: \n  11: ## Section 2. Renal Threshold for Postoperative NSAIDs (Synthetic Rule v1)\n  12: \n> 13: 2.1 When estimated creatinine clearance (**CrCl**) is **< 45 mL/min**, systemic NSAIDs (including diclofenac sodium and ibuprofen) are strictly contraindicated.\n  14: \n  15: 2.2 When CrCl is between **45 and 60 mL/min** without gastrointestinal bleeding history, short-term half-dose administration may be considered with serum creatinine rechecked every 48 hours.\n  16: ",
+        "detail": "引文核验通过：匹配 'analgesia_demo.md' 第 13-13 行",
+        "kind": "verify_quote",
+        "source_rel_path": "analgesia_demo.md",
+        "source_sha256": "8b50e06ac659e31d3873d95c3f50bd62c074763ca9363645ec56892f2fcc25bd",
+        "spec_id": "q-renal",
+        "status": "PASS"
+      },
+      {
+        "detail": "引文与源文件 'analgesia_demo.md' 不符：第 7 行附近最长匹配 52 个字符后出现差异（引文='ast **3 full calen' vs 原文='ast **7 full calen'）；请调用 read_source 拷贝精确原文重验",
+        "kind": "verify_quote",
+        "source_rel_path": "analgesia_demo.md",
+        "source_sha256": "8b50e06ac659e31d3873d95c3f50bd62c074763ca9363645ec56892f2fcc25bd",
+        "spec_id": "q-clopidogrel",
+        "status": "FAIL"
+      }
+    ],
+    "unverified_count": 0
+  }
+}
+```
+</details>
+
 ---
 
-## Empirical Validation (6-Case Longitudinal A/B Benchmark)
+## Internal Exploratory Evaluation (6 Longitudinal Stress Cases)
 
-Evaluated on the same pure-Rust ledger, read-only source, and agent kernel shipped in `v0.4.x` (continuously guarded by 195 automated regression tests on Linux and Windows) against a bare frontier model (`deepseek-flash`) on **6 longitudinal clinical cases** designed to break ordinary chat/RAG workflows:
+> **Methodology & Scope Note**: This table summarizes an **author-run internal exploratory stress evaluation**, **not** an independent third-party clinical benchmark. Executed on `2026-12-16` against the same pure-Rust ledger, source, and agent kernel shipped in `v0.4.x`, comparing bare multi-turn chat vs the Clinical-OS full HTTP/SSE stack using `deepseek-flash` (`https://api.deepseek.com/v1`). Outcomes below report deterministic HTTP/CLI status codes, Prompt Cache `read / input` token ratios, and side-by-side manual review by the author. Raw run logs and the copyrighted reference textbook used in T4a are excluded from this public repository; **fully reproducible verification of all deterministic invariants lives in the 195 automated tests (`cargo test --locked`, counted across `src/` + `tests/` as of `v0.4.2`) and `examples/demo-guideline/`.**
 
-| Case | Longitudinal Scenario | Deterministic Kernel Verification (Clinical-OS) | Prompt Cache Hit | Outcome |
+| Case | Longitudinal Stress Scenario | Observed Kernel Behavior (Clinical-OS) | Prompt Cache (`read / in`) | Observed Contrast (vs Bare Model) |
 |---|---|---|---:|---|
-| **T1** | 4 cross-month follow-ups + antiplatelet washout interruption | Multi-visit `main` readback + deterministic `date_diff` (`4 days`, `within_window=false`) + 🟢 `PASS` dual-parent post | **80.7%** | **Clinical-OS wins** |
-| **T2** | Allergy misentry → red-ink `correction` → MRI `estimate-change` | `MainGate` rejects non-`main` `Corrects-Commit` probe with HTTP `400`; full `visit -> correction -> estimate-change` chain preserved | **88.9%** | **Clinical-OS wins** |
-| **T3** | Post-op day 7 multi-metric clinical scoring & renal adjustment | 4 deterministic `calc` checks (`JOA`, `CrCl`, `CRP` drop) + `refs/notes/clinical-verify` bound to Commit SHA | **95.8%** | **Clinical-OS wins** |
-| **T4** | Large reference retrieval + tampered 7d→3d guideline quote | **T4a**: 7 verbatim `verify_quote` 🟢 `PASS` (bare model exhausted output tokens and returned empty text). **T4b**: 🔴 `FAIL` hard-blocked with HTTP `422` (`main` 0 pollution) | **98.7%** | **Decisive win** |
-| **T5** | Live TOCTOU source edit (`v1 -> v2` stricter renal threshold) before merge | Real-time `sha256` re-check at `MainGate` catches stale `v1` claim → HTTP `428` (`unverified_requires_ack`), zero fail-open | **91.8%** | **Decisive win** |
-| **T6** | Forced `/compact` after noise + zero-copy lab image inspection | Out-of-repo JSONL preserves raw history; `case_read` deterministically recovers `main` contraindications; `view_image` reads 5/5 lab values with 0 copies, 0 base64 in JSONL, and refuses 🟢 `PASS` | **96.0%** | **Clinical-OS wins** |
+| **T1** | 4 cross-month follow-ups + antiplatelet washout interruption | Multi-visit `main` readback + deterministic `date_diff` (`4 days`, `within_window=false`) + 🟢 `PASS` dual-parent post | `44,032 / 54,582` (**80.7%**) | Bare model also computed 4 days inside one chat context, but lacked durable cross-session ledger history and a posting gate |
+| **T2** | Allergy misentry → red-ink `correction` → MRI `estimate-change` | `MainGate` rejected non-`main` `Corrects-Commit` probe with HTTP `400`; full `visit -> correction -> estimate-change` chain preserved | `24,576 / 27,640` (**88.9%**) | Bare model corrected text in chat, but could not enforce immutable history or validate reversal targets against `main` |
+| **T3** | Post-op day 7 multi-metric clinical scoring & renal adjustment | 4 deterministic `calc` checks (`JOA`, `CrCl`, `CRP` drop) + `refs/notes/clinical-verify` bound to Commit SHA | `7,040 / 7,352` (**95.8%**) | Bare model computed values in prose without reproducible calculation records or commit-bound verification proof |
+| **T4** | Large reference retrieval (T4a) + tampered 7d→3d quote (T4b) | **T4a**: 7 verbatim `verify_quote` 🟢 `PASS`; **T4b**: 🔴 `FAIL` hard-blocked with HTTP `422` (`main` 0 pollution) | `80,000 / 81,022` (**98.7%**) | **T4a**: bare model exhausted its 4,096 output tokens in reasoning and returned empty text `""`; **T4b**: bare chat cannot physically block bad writes |
+| **T5** | Live TOCTOU source edit (`v1 -> v2` stricter renal threshold) before merge | Real-time `sha256` re-check at `MainGate` caught stale `v1` claim → HTTP `428` (`unverified_requires_ack`), zero fail-open | `32,256 / 35,147` (**91.8%**) | Bare chat had no mechanism to detect out-of-band disk edits between drafting and posting |
+| **T6** | Forced `/compact` after noise + zero-copy lab image inspection | Out-of-repo JSONL preserved raw history; `case_read` deterministically recovered `main` contraindications; `view_image` read 5/5 lab values with 0 copies, 0 base64 in JSONL, and refused 🟢 `PASS` | `9,856 / 10,267` (**96.0%**) | Bare chat kept key notes in short-turn summary probabilistically and sent base64 images inline without durable ledger readback |
 
 ---
 
 ## Core Architecture
 
-- **Pure-Rust UI-Agnostic Core (`~28k LOC`)**: Standalone single binary with zero external `git` binary dependency and zero hidden database lock-in (cases are standard Git repositories; transcripts are append-only out-of-repo JSONL).
+- **Pure-Rust UI-Agnostic Core (`~28k Rust LOC`, 49 files in `src/` as of `v0.4.2`)**: Standalone single binary with zero external `git` binary dependency and zero hidden database lock-in (cases are standard Git repositories; transcripts are append-only out-of-repo JSONL).
 - **Decoupled Frontend & Pure HTTP/SSE JSON API**: The clinician-facing UI form (evolved CLI/TUI, native desktop GUI, or web workstation) is **deliberately undecided and decoupled from core invariants**. Today, Clinical-OS bundles a lightweight **Reference CLI** (streaming REPL, headless `-p`, and 0-LLM subcommands) alongside a pure HTTP/SSE JSON API daemon (`serve --port 0`) so any future frontend can plug in cleanly.
 - **Three Standard Upstream LLM Protocols + Mock**:
   - `openai-chat` (OpenAI Chat Completions & compatible local/cloud servers)
@@ -177,11 +234,11 @@ cargo run --bin clinical-os -- plugins
 
 ## Roadmap
 
-- **`v0.4.x` (Current Release)**: Full pure-Rust headless kernel (`gix` ledger, three-light gate, read-only source engine, 3 LLM protocols, Prompt Cache + `/compact`, standard Plugins + `builtin:plugin-author`, out-of-repo multimodal attachments) + pure HTTP/SSE JSON API + lightweight Reference CLI.
-- **Next (Demand-Driven, Keeping the Core Thin)**:
-  - `v0.4a`: Read-only Subagent context isolation (`ToolAccess::ReadOnly`, zero branch/main write authority) for heavy textbook synthesis and cross-model red-teaming.
-  - `v0.4b`: Standard `.mcp.json` MCP client for external deterministic PDF/OCR parsers, literature tools, and specialty calculators.
-  - Open frontend exploration (final clinician-facing CLI / GUI / multi-client form remains deliberately unfixed and decoupled over the HTTP/SSE JSON API).
+- **`v0.4.x` (Current Release)**: Full pure-Rust headless kernel (`gix` ledger, three-light gate, read-only source engine, 3 upstream LLM protocols + offline `mock`, Prompt Cache + `/compact`, standard Plugins + `builtin:plugin-author`, out-of-repo multimodal attachments) + pure HTTP/SSE JSON API + lightweight Reference CLI.
+- **Planned Milestones (SemVer, Demand-Driven, Keeping the Core Thin)**:
+  - **`v0.5.0` (Planned)**: Read-only Subagent context isolation (`ToolAccess::ReadOnly`, zero branch/main write authority) for heavy textbook synthesis and cross-model red-teaming.
+  - **`v0.6.0` (Planned)**: Standard `.mcp.json` MCP client for external deterministic PDF/OCR parsers, literature tools, and specialty calculators.
+  - **Open Frontend Exploration**: Final clinician-facing UI form (CLI / GUI / multi-client) remains deliberately unfixed and decoupled over the open HTTP/SSE JSON API.
 
 ---
 
@@ -195,12 +252,14 @@ The Clinical-OS core runtime, ledger engine, verification gate, CLI, and HTTP/SS
 If you modify or host Clinical-OS as a network service (including cloud or hospital SaaS deployments), **Section 13 of AGPL-3.0 requires you to make the complete corresponding source code of your modified version available under AGPL-3.0**.
 
 ### 2. Explicit Scope Boundaries
-To avoid ambiguity for clinicians, researchers, and ecosystem builders:
-- **Not affected by AGPL-3.0**: Your clinical case repositories (user data), read-only external medical textbooks/guidelines, standalone specialty Plugins composed of independent text skills/manifests (`SKILL.md`, `plugin.json`, `sources/`), and independent external clients or external MCP servers communicating solely over the documented HTTP/SSE API or standard IPC protocols.
+*Maintainer's interpretation for clarity only — not legal advice; the binding legal terms are solely in [`LICENSE`](LICENSE).*
+
+To clarify intent for clinicians, researchers, and ecosystem builders:
+- **Outside the intended scope of AGPL-3.0 copyleft (maintainer's view)**: Your clinical case repositories (user data), read-only external medical textbooks/guidelines, standalone specialty Plugins composed of independent text skills/manifests (`SKILL.md`, `plugin.json`, `sources/`), and independent external clients or external MCP servers communicating solely over the documented HTTP/SSE API or standard IPC protocols.
 - **Governed by AGPL-3.0**: Any modification, static/dynamic linking, or proprietary wrapper/SaaS redeployment of the Clinical-OS Rust core runtime itself.
 
 ### 3. Commercial Dual Licensing
-If you are a hospital system, medical software vendor, or enterprise that wishes to integrate, embed, or deploy Clinical-OS in proprietary or closed-source commercial products without AGPL-3.0 copyleft obligations, commercial licensing is available directly from the copyright holder (`wangjirong670`). Please open a GitHub issue or contact the maintainer via the repository profile.
+If you are a hospital system, medical software vendor, or enterprise that wishes to integrate, embed, or deploy Clinical-OS in proprietary or closed-source commercial products without AGPL-3.0 copyleft obligations, commercial licensing is available directly from the individual copyright holder (`wangjirong670`). For commercial inquiries, please start a thread in [GitHub Discussions](https://github.com/wangjirong670/Clinical-OS/discussions), open a repository issue, or reach out via the maintainer's GitHub profile (`@wangjirong670`).
 
 See [`CONTRIBUTING.md`](CONTRIBUTING.md) for Contributor License Terms required for core pull requests.
 

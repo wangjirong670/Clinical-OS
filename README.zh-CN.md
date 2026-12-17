@@ -3,14 +3,14 @@
 **面向人工智能时代的原生临床操作系统内核 —— 纯 Rust 单二进制构建，前端形态解耦，以不可变 `gix` Git 临床账本、确定性红黄绿三灯验真门禁与人类「确认·留痕」权责边界为核心。**
 
 [![License: AGPL-3.0-only](https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/release-v0.4.1-brightgreen.svg)](https://github.com/wangjirong670/Clinical-OS/releases)
+[![Version](https://img.shields.io/badge/release-v0.4.2-brightgreen.svg)](https://github.com/wangjirong670/Clinical-OS/releases)
 [![Rust](https://img.shields.io/badge/Rust-2021%20Single%20Binary-orange.svg)](Cargo.toml)
 [![CI](https://github.com/wangjirong670/Clinical-OS/actions/workflows/ci.yml/badge.svg)](https://github.com/wangjirong670/Clinical-OS/actions/workflows/ci.yml)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25309305.svg)](https://doi.org/10.5281/zenodo.25309305)
 
 **[⬇ 下载免编译单文件二进制（Windows / Linux · 无需安装 Rust）](https://github.com/wangjirong670/Clinical-OS/releases/latest)**
 
-[English](README.md) · [最高宪章（`AGENTS.md`）](AGENTS.md) · [系统不变量（`INVARIANTS.md`）](INVARIANTS.md) · [安全策略](SECURITY.md) · [更新日志](CHANGELOG.md) · [贡献与商业双许可](CONTRIBUTING.md)
+[English](README.md) · [最高宪章（`AGENTS.zh-CN.md`）](AGENTS.zh-CN.md) · [系统不变量（`INVARIANTS.zh-CN.md`）](INVARIANTS.zh-CN.md) · [安全策略](SECURITY.md) · [更新日志](CHANGELOG.md) · [贡献与商业双许可](CONTRIBUTING.md)
 
 > [!IMPORTANT]
 > **医疗与开源研究免责声明**
@@ -25,7 +25,7 @@
 1. **传统 HIS / EMR 渐进打补丁**：把前沿大模型硬塞进为人类低带宽设计的固定表单、关键词路由和静态瀑布流里，写出一堆随底模代际跃迁迅速贬值的“天花板代码”。
 2. **裸对话框与朴素 RAG**：把临床事实直接交给概率文本流——模型可以悄悄覆写病史、把幻觉编造成指南引文、在长程随访压缩后忘掉禁忌症，且没有任何确定性的红字冲正与审计闭环。
 
-**Clinical-OS** 从三条第一性原理出发（见 [`AGENTS.md`](AGENTS.md)）：**把廉价递增的人工智能算力当作认知主体，清退针对人类局限设计的静态软规训，只用类型级权限硬边界与确定性代码验真来守护临床事实。**
+**Clinical-OS** 从三条第一性原理出发（见 [`AGENTS.zh-CN.md`](AGENTS.zh-CN.md)）：**把廉价递增的人工智能算力当作认知主体，清退针对人类局限设计的静态软规训，只用类型级权限硬边界与确定性代码验真来守护临床事实。**
 
 ---
 
@@ -75,26 +75,83 @@ flowchart LR
 
 ![Clinical-OS 确定性红灯硬阻断机制示意图（HTTP 422 / CLI Exit 3）](docs/assets/red-light-gate-diagram.png)
 
+<details>
+<summary><strong>展开查看真实原样 HTTP 422 响应报文（<code>POST /api/cases/{id}/branches/visit-1/merge</code> 传入 <code>acknowledge_unverified: true</code> 实测抓取）</strong></summary>
+
+> 以下报文由 `v0.4.2` 现行二进制针对 `examples/demo-guideline/analgesia_demo.md` 实跑抓取（`HTTP/1.1 422 Unprocessable Entity`，2,052 字节，零截断原样输出）。
+
+```json
+{
+  "code": "verification_failed_blocked",
+  "error": "红灯阻断（FAIL）：确定性校验存在错误，禁止合入 main（FAIL (pass=1, unverified=0, fail=1)）",
+  "ok": false,
+  "report": {
+    "branch_head": "e9e5f7400d3df0a7d2e7a55650a7018084547ae0",
+    "check_specs": [
+      {
+        "id": "q-renal",
+        "kind": "verify_quote",
+        "quote": "When estimated creatinine clearance (**CrCl**) is **< 45 mL/min**, systemic NSAIDs (including diclofenac sodium and ibuprofen) are strictly contraindicated.",
+        "rel_path": "analgesia_demo.md"
+      },
+      {
+        "id": "q-clopidogrel",
+        "kind": "verify_quote",
+        "quote": "discontinue clopidogrel continuously for at least **3 full calendar days**",
+        "rel_path": "analgesia_demo.md"
+      }
+    ],
+    "claims_stale": false,
+    "fail_count": 1,
+    "generated_at": "2026-12-17T01:59:33Z",
+    "overall_status": "FAIL",
+    "pass_count": 1,
+    "report_sha256": "270c0ef149504b09c939fd0ded8d170bc3a7207e5f9ca3e8639c3c5bb367b07f",
+    "results": [
+      {
+        "context_excerpt": "  10: \n  11: ## Section 2. Renal Threshold for Postoperative NSAIDs (Synthetic Rule v1)\n  12: \n> 13: 2.1 When estimated creatinine clearance (**CrCl**) is **< 45 mL/min**, systemic NSAIDs (including diclofenac sodium and ibuprofen) are strictly contraindicated.\n  14: \n  15: 2.2 When CrCl is between **45 and 60 mL/min** without gastrointestinal bleeding history, short-term half-dose administration may be considered with serum creatinine rechecked every 48 hours.\n  16: ",
+        "detail": "引文核验通过：匹配 'analgesia_demo.md' 第 13-13 行",
+        "kind": "verify_quote",
+        "source_rel_path": "analgesia_demo.md",
+        "source_sha256": "8b50e06ac659e31d3873d95c3f50bd62c074763ca9363645ec56892f2fcc25bd",
+        "spec_id": "q-renal",
+        "status": "PASS"
+      },
+      {
+        "detail": "引文与源文件 'analgesia_demo.md' 不符：第 7 行附近最长匹配 52 个字符后出现差异（引文='ast **3 full calen' vs 原文='ast **7 full calen'）；请调用 read_source 拷贝精确原文重验",
+        "kind": "verify_quote",
+        "source_rel_path": "analgesia_demo.md",
+        "source_sha256": "8b50e06ac659e31d3873d95c3f50bd62c074763ca9363645ec56892f2fcc25bd",
+        "spec_id": "q-clopidogrel",
+        "status": "FAIL"
+      }
+    ],
+    "unverified_count": 0
+  }
+}
+```
+</details>
+
 ---
 
-## 硬核实证（6 道长程病例仓 A/B 对打）
+## 内部探索性实证（6 道长程对抗场景）
 
-基于 `v0.4.x` 现行纯 Rust 账本、只读源与 Agent 内核（持续由 Linux/Windows 双平台 195 项自动化集成测试回归守护），与裸主力模型（`deepseek-flash`）完成 **6 道专治裸对话框/RAG 痛点的长程病例 A/B 对打**：
+> **方法学与复现边界说明**：下表为**作者内部执行的探索性工程压力对照**，**并非**独立第三方临床基准评测。测试日期为 `2026-12-16`，基于与 `v0.4.x` 共享同一核心账本、只读源与 Agent 引擎的构建，对照组与实验组均使用 `deepseek-flash`（`https://api.deepseek.com/v1`）。下表记录确定性 HTTP/CLI 状态码、Prompt Cache 实测 `read / input` token 计数与作者并排人工观察；原始会话日志及 T4a 所涉正版参考教材未纳入公开仓，**所有确定性不变量的可完全复现验证以仓内 195 项自动化测试（截至 `v0.4.2`，可随时运行 `cargo test --locked` 复现）及 `examples/demo-guideline/` 零版权合成指南为准。**
 
-| 题号 | 长程临床对抗场景 | Clinical-OS 确定性工程实测 | Prompt Cache 命中率 | 结论 |
+| 题号 | 长程对抗场景 | Clinical-OS 确定性内核实测行为 | Prompt Cache（`read / in`） | 对照观察（对比裸模型） |
 |---|---|---|---:|---|
-| **T1** | 跨月 4 次随访 + 抗血小板药漏停洗脱期拦截 | 跨会话回读 `main` + `date_diff` 算准 `4 天`（`within_window=false`）拦截施术 + 🟢 `PASS` 双父过账 | **80.7%** | **Clinical-OS 胜** |
-| **T2** | 过敏史误记 → 红字 `correction` → MRI `estimate-change` | 非 `main` OID 负向探针被 HTTP `400` 拒绝；完整 `visit -> correction -> estimate-change` 主链不可抹除 | **88.9%** | **Clinical-OS 胜** |
-| **T3** | 术后第 7 天多指标临床评分与肾功能减量计算 | 4 项 `calc` 确定性复核（JOA / CrCl / CRP 降幅）+ `refs/notes/clinical-verify` 绑定 Commit SHA | **95.8%** | **Clinical-OS 胜** |
-| **T4** | 大部头真源自主检索 + 篡改 7 天→3 天指南引文 | **T4a**：7 条逐字 `verify_quote` 🟢 `PASS`（裸模型思考耗尽返空）；**T4b**：🔴 `FAIL` 物理硬阻断 HTTP `422`（`main` 0 污染） | **98.7%** | **压倒性胜出** |
-| **T5** | 合前磁盘源指南原地勘误（`v1 -> v2` 收紧阈值） | `MainGate` 实时 `sha256` 复核当场拦截过期 v1 校验 → HTTP `428`（`unverified_requires_ack`），杜绝 fail-open | **91.8%** | **压倒性胜出** |
-| **T6** | 杂音后强制 `/compact` 压缩 + 零拷贝读化验单图片 | 仓外 JSONL 保留全稿；`case_read` 确定性回读 `main` 禁忌；`view_image` 5/5 准确读数且 0 拷贝、0 base64、拒发 🟢 绿灯 | **96.0%** | **Clinical-OS 胜** |
+| **T1** | 跨月 4 次随访 + 抗血小板药漏停洗脱期拦截 | 跨会话回读 `main` + `date_diff` 算准 `4 天`（`within_window=false`）+ 🟢 `PASS` 双父过账 | `44,032 / 54,582`（**80.7%**） | 裸模型在单会话内也算对了 4 天，但缺乏跨会话不可变账本与确定性过账门禁 |
+| **T2** | 过敏史误记 → 红字 `correction` → MRI `estimate-change` | 非 `main` OID 负向探针被 HTTP `400` 拒绝；完整 `visit -> correction -> estimate-change` 主链不可抹除 | `24,576 / 27,640`（**88.9%**） | 裸模型可在文本里更正过敏史，但无法防止覆写旧史或校验冲正目标是否在 `main` |
+| **T3** | 术后第 7 天多指标临床评分与肾功能减量计算 | 4 项 `calc` 确定性复核（JOA / CrCl / CRP 降幅）+ `refs/notes/clinical-verify` 绑定 Commit SHA | `7,040 / 7,352`（**95.8%**） | 裸模型口算了数值，但无确定性复算凭证与绑定提交哈希的审计记录 |
+| **T4** | 大部头真源检索（T4a）+ 篡改 7 天→3 天指南引文（T4b） | **T4a**：7 条逐字 `verify_quote` 🟢 `PASS`；**T4b**：🔴 `FAIL` 物理硬阻断 HTTP `422`（`main` 0 污染） | `80,000 / 81,022`（**98.7%**） | **T4a**：裸模型思考耗尽 4,096 output tokens 返回空串 `""`；**T4b**：裸对话框无法物理阻断错误入账 |
+| **T5** | 合前磁盘源指南原地勘误（`v1 -> v2` 收紧阈值） | `MainGate` 实时 `sha256` 复核当场拦截过期 v1 校验 → HTTP `428`（`unverified_requires_ack`），杜绝 fail-open | `32,256 / 35,147`（**91.8%**） | 裸对话框无法感知起草后磁盘源文件的带外变更 |
+| **T6** | 杂音后强制 `/compact` 压缩 + 零拷贝读化验单图片 | 仓外 JSONL 保留全稿；`case_read` 确定性回读 `main` 禁忌；`view_image` 5/5 准确读数且 0 拷贝、0 base64、拒发 🟢 绿灯 | `9,856 / 10,267`（**96.0%**） | 裸对话在短杂音摘要中概率性保留了禁忌且以 base64 直传图片，缺少不可变账本确定性回读 |
 
 ---
 
 ## 核心工程架构
 
-- **纯 Rust 前端无关内核（约 2.8 万行源码）**：单文件独立二进制，零外部 `git` 命令依赖、零私有数据锁死（病例即标准 Git 仓库，会话轨迹为仓外只读追加 JSONL）。
+- **纯 Rust 前端无关内核（约 2.8 万行 Rust 源码；截至 `v0.4.2`，`src/` 共 49 个 `.rs` 文件）**：单文件独立二进制，零外部 `git` 命令依赖、零私有数据锁死（病例即标准 Git 仓库，会话轨迹为仓外只读追加 JSONL）。
 - **前端形态解耦 + 纯 HTTP/SSE JSON API**：面向临床的最终交互形态（继续深化 CLI/TUI、独立桌面 GUI 还是多端工作台）**目前尚未定型，且严格不属于系统不变量**。现阶段仅随内核内置一套轻量**参考 CLI 入口**（流式 REPL、无头 `-p`、0-LLM 子命令）及纯 HTTP/SSE JSON API 服务（`serve --port 0`），方便后续任意前端形态无痛插拔。
 - **三大标准上游 LLM 协议 + Mock**：`openai-chat`（OpenAI Chat Completions 及兼容本地/云端接口）、`openai-responses`（含 `prompt_cache_key`）、`anthropic-messages`（严守 2~3 个稳定 `cache_control: ephemeral` 断点），外加离线 `mock`（确定性离线 provider，是本地测试 provider，不是上游协议）。
 - **专科无关的标准 Plugin 体系**：内核绝不写死任何专科代码，按统一标准目录即插即用：
@@ -173,11 +230,11 @@ cargo run --bin clinical-os -- plugins
 
 ## 演进方向
 
-- **`v0.4.x`（当前系列）**：完整纯 Rust 无头内核（`gix` 双父账本、三灯门禁、原址只读源、三大标准 LLM 协议、Prompt Cache 与 `/compact`、标准 Plugin 与 `builtin:plugin-author`、仓外多模态附件）+ 纯 HTTP/SSE JSON API 后端 + 轻量参考 CLI 入口。
-- **下一阶段（按真实临床瓶颈按需开启，死守极薄内核）**：
-  - `v0.4a`：只读 Subagent 上下文隔离（`ToolAccess::ReadOnly`，无任何写分支/写主账权限），用于翻阅厚重教材与异族模型红队审稿；
-  - `v0.4b`：标准 `.mcp.json` MCP 客户端，挂载外部确定性 PDF/OCR 解析、文献检索与专科计算器；
-  - 开放前端形态探索（最终面向临床的 CLI / GUI / 多端客户端形态尚未定型，均经由开放 HTTP/SSE JSON API 与核心解耦演进）。
+- **`v0.4.x`（当前系列）**：完整纯 Rust 无头内核（`gix` 双父账本、三灯门禁、原址只读源、三大标准上游 LLM 协议 + 本地 `mock`、Prompt Cache 与 `/compact`、标准 Plugin 与 `builtin:plugin-author`、仓外多模态附件）+ 纯 HTTP/SSE JSON API 后端 + 轻量参考 CLI 入口。
+- **规划里程碑（标准 SemVer，按真实临床瓶颈按需开启，死守极薄内核）**：
+  - **`v0.5.0`（规划中）**：只读 Subagent 上下文隔离（`ToolAccess::ReadOnly`，无任何写分支/写主账权限），用于翻阅厚重教材与异族模型红队审稿；
+  - **`v0.6.0`（规划中）**：标准 `.mcp.json` MCP 客户端，挂载外部确定性 PDF/OCR 解析、文献检索与专科计算器；
+  - **开放前端形态探索**：最终面向临床的 CLI / GUI / 多端客户端形态尚未定型，均经由开放 HTTP/SSE JSON API 与核心解耦演进。
 
 ---
 
@@ -190,13 +247,15 @@ Copyright (C) 2026 **wangjirong670**。
 
 任何对 Clinical-OS 核心进行修改，或将其作为网络服务（含云端/院内闭源 SaaS）对外提供交互的部署，均须遵守 **AGPL-3.0 第 13 条**，以 AGPL-3.0 公开完整对应源代码。
 
-### 2. 明确的协议边界（不传染范围）
-为让临床医生、研究者与生态开发者安心使用：
-- **不受 AGPL-3.0 传染**：用户自有的病例仓数据、外部只读参考教材/指南、由独立纯文本技能与清单组成的标准专科 Plugin（`SKILL.md`、`plugin.json`、`sources/`），以及仅通过公开 HTTP/SSE API 或标准 IPC 协议交互的独立外部客户端 / 外部 MCP 服务进程。
+### 2. 明确的协议边界说明
+*以下仅为维护者对适用边界的说明，不构成正式法律意见；具有法律约束力的条款以 [`LICENSE`](LICENSE) 原文为准。*
+
+为便于临床医生、研究者与生态开发者理解维护者意图：
+- **维护者预期不落入 AGPL-3.0 传染范围**：用户自有的病例仓数据、外部只读参考教材/指南、由独立纯文本技能与清单组成的标准专科 Plugin（`SKILL.md`、`plugin.json`、`sources/`），以及仅通过公开 HTTP/SSE API 或标准 IPC 协议交互的独立外部客户端 / 外部 MCP 服务进程。
 - **受 AGPL-3.0 约束**：对 Clinical-OS Rust 核心运行时本身的任何修改、链接集成或闭源套壳 SaaS 部署。
 
 ### 3. 商业双许可（Commercial Dual Licensing）
-如果医院、医疗软件厂商或企业希望在闭源商业产品或专有平台中集成、分发或托管 Clinical-OS 而免除 AGPL-3.0 开源义务，请联系版权持有人（`wangjirong670`）获取商业授权。
+如果医院、医疗软件厂商或企业希望在闭源商业产品或专有平台中集成、分发或托管 Clinical-OS 而免除 AGPL-3.0 开源义务，可向个人版权持有人（`wangjirong670`）申请商业授权。商业授权咨询请前往 [GitHub Discussions](https://github.com/wangjirong670/Clinical-OS/discussions) 发起主题、提交仓库 Issue，或通过维护者 GitHub 主页（`@wangjirong670`）联系。
 
 向核心仓库提交 PR 前请先阅读 [`CONTRIBUTING.md`](CONTRIBUTING.md) 中的贡献者双许可归属声明。
 

@@ -17,7 +17,7 @@ description: 按开放插件标准格式（.claude-plugin/plugin.json）制作�
 │   └── <skill_id>/
 │       └── SKILL.md         # YAML frontmatter (name, description) + 专科工作法正文
 ├── sources/                 # 只读纯文本真源（.md / .txt，自动挂载为 plugin:<name>/<rel_path>）
-└── .mcp.json                # 预留（v0.4b 消费）
+└── .mcp.json                # 预留（规划于 v0.6.0 消费）
 ```
 
 - `plugin_id` 非空、不可为 `builtin`，且不含 `/`、`\`、`:`。
