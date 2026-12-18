@@ -176,6 +176,21 @@ struct ReadSourceArgs {
 
 pub struct ReadSourceTool;
 
+/// Pure parameter-contract hint for the common mistaken `rel_path` prefixes.
+/// It only states the contract; it never strips, rewrites, or retries the path.
+fn read_source_path_contract_hint(rel_path: &str) -> String {
+    if let Some(rest) = rel_path
+        .strip_prefix("primary:")
+        .or_else(|| rel_path.strip_prefix("@primary:"))
+    {
+        return format!("（主只读真源无需 primary: 前缀，请直接传相对路径 \"{rest}\"）");
+    }
+    if rel_path.starts_with('@') {
+        return "（rel_path 无需前导 '@'）".to_string();
+    }
+    String::new()
+}
+
 impl Tool for ReadSourceTool {
     fn name(&self) -> &str {
         "read_source"
@@ -213,7 +228,10 @@ impl Tool for ReadSourceTool {
             };
             match source_root.read_lines(&parsed.rel_path, parsed.start_line, parsed.end_line) {
                 Ok(res) => ToolOutput::ok_json(json!(res)),
-                Err(e) => ToolOutput::err(format!("read_source 读取失败: {e}")),
+                Err(e) => {
+                    let hint = read_source_path_contract_hint(&parsed.rel_path);
+                    ToolOutput::err(format!("read_source 读取失败: {e}{hint}"))
+                }
             }
         })
     }

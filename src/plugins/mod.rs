@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;
 
+use crate::source::display_clean_path;
+
 const SKILL_INDEX_DESC_MAX_CHARS: usize = 160;
 const BUILTIN_PLUGIN_AUTHOR_MD: &str = include_str!("builtin_plugin_author.md");
 
@@ -99,6 +101,14 @@ pub struct LoadedPlugin {
     pub has_mcp: bool,
 }
 
+/// A non-fatal warning collected while loading plugins and skills.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PluginDiagnostic {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    pub message: String,
+}
+
 /// Registry of discovered standard plugins, stably sorted `(plugin, skill)` entries,
 /// and read-only `sources/` mount directories.
 #[derive(Debug, Clone, Default)]
@@ -106,6 +116,7 @@ pub struct PluginRegistry {
     plugins: BTreeMap<String, LoadedPlugin>,
     skills: BTreeMap<(String, String), SkillEntry>,
     source_mounts: BTreeMap<String, PathBuf>,
+    diagnostics: Vec<PluginDiagnostic>,
 }
 
 impl PluginRegistry {
@@ -133,6 +144,10 @@ impl PluginRegistry {
             Ok(rd) => rd,
             Err(err) => {
                 tracing::warn!(dir = %root.display(), error = %err, "读取插件根目录失败，视为空列表");
+                reg.diagnostics.push(PluginDiagnostic {
+                    path: Some(display_clean_path(root)),
+                    message: format!("读取插件根目录失败，视为空列表: {err}"),
+                });
                 return reg;
             }
         };
@@ -167,6 +182,10 @@ impl PluginRegistry {
                     error = %err,
                     "读取 plugin.json 失败，跳过该插件"
                 );
+                self.record_diagnostic(
+                    &manifest_path,
+                    format!("读取 plugin.json 失败，跳过该插件: {err}"),
+                );
                 return;
             }
         };
@@ -179,6 +198,10 @@ impl PluginRegistry {
                     error = %err,
                     "解析 plugin.json 失败，跳过该插件"
                 );
+                self.record_diagnostic(
+                    &manifest_path,
+                    format!("解析 plugin.json 失败，跳过该插件: {err}"),
+                );
                 return;
             }
         };
@@ -190,6 +213,13 @@ impl PluginRegistry {
                 name = %manifest.name,
                 "plugin.json 中 name 为空、为保留名 builtin 或包含非法字符（/、\\、:），跳过该插件"
             );
+            self.record_diagnostic(
+                &manifest_path,
+                format!(
+                    "plugin.json 中 name 为空、为保留名 builtin 或包含非法字符（/、\\、:），跳过该插件（name = {:?}）",
+                    manifest.name
+                ),
+            );
             return;
         }
 
@@ -198,6 +228,10 @@ impl PluginRegistry {
                 plugin = %manifest.name,
                 path = %plugin_dir.display(),
                 "检测到重复插件名，跳过后者"
+            );
+            self.record_diagnostic(
+                plugin_dir,
+                format!("检测到重复插件名 '{}'，跳过后者", manifest.name),
             );
             return;
         }
@@ -231,16 +265,29 @@ impl PluginRegistry {
                                 error = %err,
                                 "读取 SKILL.md 失败，跳过该技能"
                             );
+                            self.record_diagnostic(
+                                &skill_md,
+                                format!("读取 SKILL.md 失败，跳过该技能: {err}"),
+                            );
                             continue;
                         }
                     };
-                    let fm = match parse_skill_frontmatter(&raw_skill, dir_name) {
+                    let fm = match parse_skill_frontmatter_with(
+                        &raw_skill,
+                        dir_name,
+                        Some(&skill_md),
+                        &mut self.diagnostics,
+                    ) {
                         Ok(fm) => fm,
                         Err(err) => {
                             tracing::warn!(
                                 path = %skill_md.display(),
                                 error = %err,
                                 "SKILL.md frontmatter 损坏，跳过该技能"
+                            );
+                            self.record_diagnostic(
+                                &skill_md,
+                                format!("SKILL.md frontmatter 损坏，跳过该技能: {err}"),
                             );
                             continue;
                         }
@@ -252,6 +299,10 @@ impl PluginRegistry {
                             skill = %qualified_name,
                             path = %skill_md.display(),
                             "插件内技能重名，跳过后者"
+                        );
+                        self.record_diagnostic(
+                            &skill_md,
+                            format!("插件内技能重名 '{}'，跳过后者", qualified_name),
                         );
                         continue;
                     }
@@ -293,17 +344,27 @@ impl PluginRegistry {
     }
 
     fn register_builtin_skill(&mut self, fallback_name: &str, raw: &'static str) {
-        let fm = parse_skill_frontmatter(raw, fallback_name).unwrap_or_else(|err| {
-            tracing::warn!(
-                skill = %fallback_name,
-                error = %err,
-                "内置技能 frontmatter 解析失败，使用回退名"
-            );
-            SkillFrontmatter {
-                name: fallback_name.to_string(),
-                description: String::new(),
+        let fm = match parse_skill_frontmatter_with(raw, fallback_name, None, &mut self.diagnostics)
+        {
+            Ok(fm) => fm,
+            Err(err) => {
+                tracing::warn!(
+                    skill = %fallback_name,
+                    error = %err,
+                    "内置技能 frontmatter 解析失败，使用回退名"
+                );
+                self.diagnostics.push(PluginDiagnostic {
+                    path: None,
+                    message: format!(
+                        "内置技能 '{fallback_name}' frontmatter 解析失败，使用回退名: {err}"
+                    ),
+                });
+                SkillFrontmatter {
+                    name: fallback_name.to_string(),
+                    description: String::new(),
+                }
             }
-        });
+        };
         let qualified_name = format!("builtin:{}", fm.name);
         let key = ("builtin".to_string(), fm.name.clone());
         self.skills.insert(
@@ -323,6 +384,11 @@ impl PluginRegistry {
         !self.skills.is_empty()
     }
 
+    /// Non-fatal warnings collected during [`PluginRegistry::load`], in load order.
+    pub fn diagnostics(&self) -> &[PluginDiagnostic] {
+        &self.diagnostics
+    }
+
     pub fn plugins(&self) -> &BTreeMap<String, LoadedPlugin> {
         &self.plugins
     }
@@ -337,6 +403,13 @@ impl PluginRegistry {
 
     pub fn available_qualified_names(&self) -> Vec<String> {
         self.skills.values().map(|s| s.qualified_name.clone()).collect()
+    }
+
+    fn record_diagnostic(&mut self, path: &Path, message: impl Into<String>) {
+        self.diagnostics.push(PluginDiagnostic {
+            path: Some(display_clean_path(path)),
+            message: message.into(),
+        });
     }
 
     /// Resolve a skill by `<plugin>:<skill>` qualified name or globally unique short `<skill>` name.
@@ -425,10 +498,23 @@ pub fn parse_skill_frontmatter(
     raw: &str,
     fallback_dir_name: &str,
 ) -> Result<SkillFrontmatter, PluginError> {
+    parse_skill_frontmatter_with(raw, fallback_dir_name, None, &mut Vec::new())
+}
+
+fn parse_skill_frontmatter_with(
+    raw: &str,
+    fallback_dir_name: &str,
+    path: Option<&Path>,
+    diagnostics: &mut Vec<PluginDiagnostic>,
+) -> Result<SkillFrontmatter, PluginError> {
     let stripped = raw.strip_prefix('\u{feff}').unwrap_or(raw);
     let mut lines = stripped.lines();
     let Some(first_line) = lines.next() else {
         tracing::warn!(skill = %fallback_dir_name, "SKILL.md 为空，回退目录名");
+        diagnostics.push(PluginDiagnostic {
+            path: None,
+            message: format!("SKILL.md 为空，回退目录名（skill = {fallback_dir_name}）"),
+        });
         return Ok(SkillFrontmatter {
             name: fallback_dir_name.to_string(),
             description: String::new(),
@@ -437,6 +523,12 @@ pub fn parse_skill_frontmatter(
 
     if first_line.trim() != "---" {
         tracing::warn!(skill = %fallback_dir_name, "SKILL.md 缺少 YAML frontmatter，回退目录名");
+        diagnostics.push(PluginDiagnostic {
+            path: path.map(display_clean_path),
+            message: format!(
+                "SKILL.md 缺少 YAML frontmatter，回退目录名（skill = {fallback_dir_name}）"
+            ),
+        });
         return Ok(SkillFrontmatter {
             name: fallback_dir_name.to_string(),
             description: String::new(),
@@ -532,6 +624,10 @@ pub fn parse_skill_frontmatter(
 
     if description.is_empty() {
         tracing::warn!(skill = %name, "SKILL.md 缺少 description，将记为空摘要");
+        diagnostics.push(PluginDiagnostic {
+            path: None,
+            message: format!("SKILL.md 缺少 description，将记为空摘要（skill = {name}）"),
+        });
     }
 
     Ok(SkillFrontmatter { name, description })
@@ -617,6 +713,76 @@ mod tests {
     }
 
     #[test]
+    fn missing_frontmatter_diagnostic_uses_external_skill_path_and_none_without_one() {
+        let root = temp_dir("missing-frontmatter-path");
+        let skill_dir = root.join("skills").join("plain");
+        fs::create_dir_all(&skill_dir).unwrap();
+        let skill_md = skill_dir.join("SKILL.md");
+        fs::write(&skill_md, "# 无 frontmatter 技能\n直接写正文").unwrap();
+
+        // External plugin SKILL.md: record the real path so `/doctor` can show it.
+        let mut external_diagnostics = Vec::new();
+        let fm = parse_skill_frontmatter_with(
+            "# 无 frontmatter 技能\n直接写正文",
+            "plain",
+            Some(&skill_md),
+            &mut external_diagnostics,
+        )
+        .unwrap();
+        assert_eq!(fm.name, "plain");
+        assert_eq!(fm.description, "");
+        assert_eq!(external_diagnostics.len(), 1);
+        assert!(external_diagnostics[0]
+            .message
+            .contains("缺少 YAML frontmatter"));
+        let recorded = external_diagnostics[0]
+            .path
+            .as_deref()
+            .expect("external SKILL.md path must be recorded");
+        assert_eq!(recorded, display_clean_path(&skill_md));
+        assert!(recorded.contains("SKILL.md"), "{recorded}");
+        assert!(recorded.contains("plain"), "{recorded}");
+
+        // Builtin skills pass `None`: the diagnostic keeps no path.
+        let mut builtin_diagnostics = Vec::new();
+        let fm = parse_skill_frontmatter_with(
+            "# builtin body without frontmatter",
+            "builtin-skill",
+            None,
+            &mut builtin_diagnostics,
+        )
+        .unwrap();
+        assert_eq!(fm.name, "builtin-skill");
+        assert_eq!(builtin_diagnostics.len(), 1);
+        assert!(builtin_diagnostics[0]
+            .message
+            .contains("缺少 YAML frontmatter"));
+        assert!(builtin_diagnostics[0].path.is_none());
+
+        // The public helper also passes `None` and stays warning-free for callers.
+        let fm =
+            parse_skill_frontmatter("# public body without frontmatter", "public-skill").unwrap();
+        assert_eq!(fm.name, "public-skill");
+
+        // Only the missing-frontmatter diagnostic carries the path; the other frontmatter
+        // diagnostics keep their existing `path: None` behavior.
+        let mut no_desc_diagnostics = Vec::new();
+        let fm = parse_skill_frontmatter_with(
+            "---\nname: nodesc\n---\nBODY",
+            "nodesc",
+            Some(&skill_md),
+            &mut no_desc_diagnostics,
+        )
+        .unwrap();
+        assert_eq!(fm.name, "nodesc");
+        assert_eq!(no_desc_diagnostics.len(), 1);
+        assert!(no_desc_diagnostics[0].message.contains("缺少 description"));
+        assert!(no_desc_diagnostics[0].path.is_none());
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn registry_silently_empty_when_dir_missing_and_sorts_stably() {
         let missing = std::env::temp_dir().join(format!("nonexistent-{}", uuid::Uuid::new_v4()));
         let empty_reg = PluginRegistry::load(Some(&missing), false);
@@ -681,6 +847,188 @@ mod tests {
         let resolved = reg.resolve_skill("a-skill").unwrap();
         assert_eq!(resolved.qualified_name, "alpha:a-skill");
         assert!(resolved.read_body().unwrap().contains("SECRET_BODY_A"));
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn registry_collects_load_diagnostics_without_changing_loaded_plugins() {
+        let root = temp_dir("diagnostics");
+
+        // 00: valid plugin + skill (no diagnostics).
+        let valid = root.join("00-valid");
+        fs::create_dir_all(valid.join(".claude-plugin")).unwrap();
+        fs::create_dir_all(valid.join("skills/good")).unwrap();
+        fs::write(
+            valid.join(".claude-plugin/plugin.json"),
+            r#"{"name":"valid"}"#,
+        )
+        .unwrap();
+        fs::write(
+            valid.join("skills/good/SKILL.md"),
+            "---\nname: good\ndescription: Good skill\n---\nBODY",
+        )
+        .unwrap();
+
+        // 01: broken manifest JSON -> plugin skipped with diagnostic.
+        let bad_manifest = root.join("01-bad-manifest");
+        fs::create_dir_all(bad_manifest.join(".claude-plugin")).unwrap();
+        fs::write(
+            bad_manifest.join(".claude-plugin/plugin.json"),
+            "{ not json",
+        )
+        .unwrap();
+
+        // 02: reserved plugin name -> plugin skipped with diagnostic.
+        let reserved = root.join("02-reserved");
+        fs::create_dir_all(reserved.join(".claude-plugin")).unwrap();
+        fs::write(
+            reserved.join(".claude-plugin/plugin.json"),
+            r#"{"name":"builtin"}"#,
+        )
+        .unwrap();
+
+        // 03/04: duplicate plugin name -> the sorted-first dir wins, the latter is skipped.
+        for (dir, desc) in [("03-dup-a", "first"), ("04-dup-b", "second")] {
+            let plugin = root.join(dir);
+            fs::create_dir_all(plugin.join(".claude-plugin")).unwrap();
+            fs::write(
+                plugin.join(".claude-plugin/plugin.json"),
+                format!("{{\"name\":\"dup\",\"description\":\"{desc}\"}}"),
+            )
+            .unwrap();
+        }
+
+        // 05: missing frontmatter -> fallback dir-name skill still loads, with diagnostic.
+        let no_fm = root.join("05-no-frontmatter");
+        fs::create_dir_all(no_fm.join(".claude-plugin")).unwrap();
+        fs::create_dir_all(no_fm.join("skills/plain")).unwrap();
+        fs::write(
+            no_fm.join(".claude-plugin/plugin.json"),
+            r#"{"name":"plain-plugin"}"#,
+        )
+        .unwrap();
+        fs::write(no_fm.join("skills/plain/SKILL.md"), "# no frontmatter").unwrap();
+
+        // 06: malformed frontmatter -> skill skipped with diagnostic.
+        let malformed = root.join("06-malformed");
+        fs::create_dir_all(malformed.join(".claude-plugin")).unwrap();
+        fs::create_dir_all(malformed.join("skills/broken")).unwrap();
+        fs::write(
+            malformed.join(".claude-plugin/plugin.json"),
+            r#"{"name":"malformed"}"#,
+        )
+        .unwrap();
+        fs::write(
+            malformed.join("skills/broken/SKILL.md"),
+            "---\nname: broken\nnot a valid line\n---\nBODY",
+        )
+        .unwrap();
+
+        // 07: duplicate skill name inside one plugin -> sorted-later dir is skipped with diagnostic.
+        let dup_skill = root.join("07-dup-skill");
+        fs::create_dir_all(dup_skill.join(".claude-plugin")).unwrap();
+        fs::create_dir_all(dup_skill.join("skills/a")).unwrap();
+        fs::create_dir_all(dup_skill.join("skills/b")).unwrap();
+        fs::write(
+            dup_skill.join(".claude-plugin/plugin.json"),
+            r#"{"name":"dup-skill"}"#,
+        )
+        .unwrap();
+        for dir in ["a", "b"] {
+            fs::write(
+                dup_skill.join("skills").join(dir).join("SKILL.md"),
+                "---\nname: same\ndescription: Same\n---\nBODY",
+            )
+            .unwrap();
+        }
+
+        // 08: missing description -> skill still loads, with diagnostic.
+        let no_desc = root.join("08-no-description");
+        fs::create_dir_all(no_desc.join(".claude-plugin")).unwrap();
+        fs::create_dir_all(no_desc.join("skills/nodesc")).unwrap();
+        fs::write(
+            no_desc.join(".claude-plugin/plugin.json"),
+            r#"{"name":"desc-plugin"}"#,
+        )
+        .unwrap();
+        fs::write(
+            no_desc.join("skills/nodesc/SKILL.md"),
+            "---\nname: nodesc\n---\nBODY",
+        )
+        .unwrap();
+
+        let reg = PluginRegistry::load(Some(&root), false);
+
+        // Loaded plugins/skills are unchanged: only the valid fallbacks survive.
+        assert_eq!(
+            reg.plugins().keys().map(String::as_str).collect::<Vec<_>>(),
+            vec![
+                "desc-plugin",
+                "dup",
+                "dup-skill",
+                "malformed",
+                "plain-plugin",
+                "valid"
+            ]
+        );
+        assert_eq!(
+            reg.available_qualified_names(),
+            vec![
+                "desc-plugin:nodesc",
+                "dup-skill:same",
+                "plain-plugin:plain",
+                "valid:good",
+            ]
+        );
+        assert_eq!(
+            reg.plugins()["dup"].manifest.description.as_deref(),
+            Some("first")
+        );
+        assert_eq!(
+            reg.resolve_skill("plain-plugin:plain").unwrap().description,
+            ""
+        );
+
+        // Every former tracing::warn! diagnostic is exposed, in load order.
+        let messages: Vec<&str> = reg
+            .diagnostics()
+            .iter()
+            .map(|d| d.message.as_str())
+            .collect();
+        assert_eq!(messages.len(), 7, "{messages:#?}");
+        assert!(messages[0].contains("解析 plugin.json 失败"));
+        assert!(messages[1].contains("保留名 builtin"));
+        assert!(messages[2].contains("重复插件名 'dup'"));
+        assert!(messages[3].contains("缺少 YAML frontmatter"));
+        assert!(messages[4].contains("frontmatter 损坏"));
+        assert!(messages[5].contains("插件内技能重名 'dup-skill:same'"));
+        assert!(messages[6].contains("缺少 description"));
+        assert!(reg
+            .diagnostics()
+            .iter()
+            .filter(|d| d.message.contains("插件内技能重名"))
+            .all(|d| {
+                d.path
+                    .as_deref()
+                    .is_some_and(|p| p.contains("07-dup-skill"))
+            }));
+        assert!(reg.diagnostics()[0]
+            .path
+            .as_deref()
+            .is_some_and(|p| p.contains("01-bad-manifest")));
+        // 9a: the missing-frontmatter diagnostic points at the real external SKILL.md,
+        // not at None, so `/doctor` can display its accurate `path` line.
+        let no_fm_path = reg.diagnostics()[3]
+            .path
+            .as_deref()
+            .expect("external missing-frontmatter diagnostic must record the SKILL.md path");
+        assert_eq!(
+            no_fm_path,
+            display_clean_path(&no_fm.join("skills").join("plain").join("SKILL.md"))
+        );
+        assert!(no_fm_path.contains("05-no-frontmatter"), "{no_fm_path}");
+        assert!(no_fm_path.ends_with("SKILL.md"), "{no_fm_path}");
 
         let _ = fs::remove_dir_all(&root);
     }

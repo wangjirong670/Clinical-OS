@@ -2,7 +2,6 @@ use std::fs;
 use std::path::Path;
 
 use futures::future::BoxFuture;
-use regex::{Regex, RegexBuilder};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -12,8 +11,10 @@ use super::{
 use crate::engine::sanitize_case_dir_name;
 use crate::ledger::{
     validate_working_branch_name, BranchDiffAgainstMain, BranchFileOp, CaseId, CaseRepo,
-    CheckEvaluator, CheckSpec, ClinicalKind, FileDiffEntry, LedgerError, VerifyReport,
+    CheckEvaluator, CheckSpec, ClinicalKind, DiffChangeKind, FileDiffEntry, LedgerError,
+    VerifyReport,
 };
+use crate::text_search::{excerpt_long_line, format_snippet, TextMatcher, TextMatcherError};
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -472,6 +473,16 @@ struct CaseReadArgs {
 
 pub struct CaseReadTool;
 
+/// Pure parameter-contract hint for the common mistaken `case_read` `path` prefixes.
+/// It only states the contract; it never strips, rewrites, or retries the path.
+fn case_read_path_prefix_hint(path: &str) -> &'static str {
+    if path.starts_with("case:") || path.starts_with("@case:") || path.starts_with('@') {
+        "（case_read 的 path 无需 case: 或 '@' 前缀）"
+    } else {
+        ""
+    }
+}
+
 impl Tool for CaseReadTool {
     fn name(&self) -> &str {
         "case_read"
@@ -581,8 +592,14 @@ impl Tool for CaseReadTool {
                                 parsed.end_line,
                             )
                         }
-                        Ok(None) => ToolOutput::err(format!("文件 '{path}' 不存在")),
-                        Err(e) => ToolOutput::err(format!("读取文件 '{path}' 失败: {e}")),
+                        Ok(None) => {
+                            let hint = case_read_path_prefix_hint(path);
+                            ToolOutput::err(format!("文件 '{path}' 不存在{hint}"))
+                        }
+                        Err(e) => {
+                            let hint = case_read_path_prefix_hint(path);
+                            ToolOutput::err(format!("读取文件 '{path}' 失败: {e}{hint}"))
+                        }
                     }
                 }
                 CaseReadAction::MainHistory => {
@@ -631,55 +648,6 @@ impl Tool for CaseReadTool {
     }
 }
 
-enum CaseSearchMatcher {
-    Regex(Regex),
-    LiteralSensitive(String),
-    LiteralInsensitive(String),
-}
-
-impl CaseSearchMatcher {
-    fn new(query: &str, is_regex: bool, case_sensitive: bool) -> Result<Self, String> {
-        if query.is_empty() {
-            return Err("检索关键词不能为空".to_string());
-        }
-        if is_regex {
-            let re = RegexBuilder::new(query)
-                .case_insensitive(!case_sensitive)
-                .build()
-                .map_err(|e| format!("正则表达式无效: {e}"))?;
-            Ok(Self::Regex(re))
-        } else if case_sensitive {
-            Ok(Self::LiteralSensitive(query.to_string()))
-        } else {
-            Ok(Self::LiteralInsensitive(query.to_lowercase()))
-        }
-    }
-
-    fn find_match_char_range(&self, line: &str) -> Option<(usize, usize)> {
-        match self {
-            Self::Regex(re) => {
-                let m = re.find(line)?;
-                let start = line[..m.start()].chars().count();
-                let len = line[m.start()..m.end()].chars().count();
-                Some((start, start + len))
-            }
-            Self::LiteralSensitive(q) => {
-                let byte_idx = line.find(q.as_str())?;
-                let start = line[..byte_idx].chars().count();
-                let len = q.chars().count();
-                Some((start, start + len))
-            }
-            Self::LiteralInsensitive(q_lower) => {
-                let lower_line = line.to_lowercase();
-                let byte_idx = lower_line.find(q_lower.as_str())?;
-                let start = lower_line[..byte_idx].chars().count();
-                let len = q_lower.chars().count();
-                Some((start, start + len))
-            }
-        }
-    }
-}
-
 fn decode_case_search_text(bytes: &[u8]) -> Option<String> {
     let text = std::str::from_utf8(bytes).ok()?;
     if text
@@ -704,7 +672,10 @@ fn run_case_search(
     let Some(query) = query else {
         return ToolOutput::err("search 需要提供 query 参数");
     };
-    let matcher = match CaseSearchMatcher::new(query, is_regex, case_sensitive) {
+    let matcher = match TextMatcher::new(query, is_regex, case_sensitive).map_err(|err| match err {
+        TextMatcherError::EmptyQuery => "检索关键词不能为空".to_string(),
+        TextMatcherError::InvalidRegex(e) => format!("正则表达式无效: {e}"),
+    }) {
         Ok(m) => m,
         Err(e) => return ToolOutput::err(format!("case_read search 参数错误: {e}")),
     };
@@ -771,18 +742,21 @@ fn run_case_search(
 
         for (idx, line) in lines.iter().enumerate() {
             if let Some(match_range) = matcher.find_match_char_range(line) {
-                let bounded_line = excerpt_case_search_line(
+                let read_hint = format!("case_read(action=\"read_file\", path=\"{}\")", entry.path);
+                let bounded_line = excerpt_long_line(
                     line,
                     Some(match_range),
                     CASE_SEARCH_LINE_MAX_CHARS,
-                    &entry.path,
+                    &read_hint,
                 );
-                let snippet = format_case_search_snippet(
+                let snippet = format_snippet(
                     &lines,
                     idx,
                     1,
                     Some(match_range),
-                    &entry.path,
+                    CASE_SEARCH_LINE_MAX_CHARS,
+                    CASE_SEARCH_CONTEXT_LINE_MAX_CHARS,
+                    &read_hint,
                 );
                 let item_bytes = entry.path.len() + bounded_line.len() + snippet.len();
                 if matches.len() >= max_matches
@@ -819,69 +793,6 @@ fn run_case_search(
     ToolOutput::ok_json(out)
 }
 
-fn excerpt_case_search_line(
-    line: &str,
-    match_char_range: Option<(usize, usize)>,
-    max_chars: usize,
-    path: &str,
-) -> String {
-    let chars: Vec<char> = line.chars().collect();
-    let total = chars.len();
-    if total <= max_chars {
-        return line.to_string();
-    }
-
-    let (win_start, win_end) = match match_char_range {
-        Some((m_start, m_end)) => {
-            let clamped_start = m_start.min(total);
-            let clamped_end = m_end.min(total).max(clamped_start);
-            let match_len = clamped_end - clamped_start;
-            if match_len >= max_chars {
-                (clamped_start, (clamped_start + max_chars).min(total))
-            } else {
-                let pad = (max_chars - match_len) / 2;
-                let mut start = clamped_start.saturating_sub(pad);
-                let mut end = (start + max_chars).min(total);
-                if end - start < max_chars {
-                    start = end.saturating_sub(max_chars);
-                }
-                end = (start + max_chars).min(total);
-                (start, end)
-            }
-        }
-        None => (0, max_chars.min(total)),
-    };
-
-    let prefix = if win_start > 0 { "…" } else { "" };
-    let suffix = if win_end < total { "…" } else { "" };
-    let body: String = chars[win_start..win_end].iter().collect();
-    format!(
-        "{prefix}{body}{suffix}（该行共 {total} 字，已截取命中附近片段，完整原文请用 case_read(action=\"read_file\", path=\"{path}\")）"
-    )
-}
-
-fn format_case_search_snippet(
-    lines: &[&str],
-    match_idx: usize,
-    radius: usize,
-    match_char_range: Option<(usize, usize)>,
-    path: &str,
-) -> String {
-    let start = match_idx.saturating_sub(radius);
-    let end = (match_idx + radius + 1).min(lines.len());
-    let mut out = Vec::with_capacity(end - start);
-    for (i, line) in lines.iter().enumerate().take(end).skip(start) {
-        let marker = if i == match_idx { ">" } else { " " };
-        let rendered = if i == match_idx {
-            excerpt_case_search_line(line, match_char_range, CASE_SEARCH_LINE_MAX_CHARS, path)
-        } else {
-            excerpt_case_search_line(line, None, CASE_SEARCH_CONTEXT_LINE_MAX_CHARS, path)
-        };
-        out.push(format!("{marker} {}: {}", i + 1, rendered));
-    }
-    out.join("\n")
-}
-
 fn run_branch_diff(case_repo: &CaseRepo, branch_name: &str) -> ToolOutput {
     let raw = match case_repo.branch_diff_against_main(branch_name) {
         Ok(v) => v,
@@ -902,6 +813,7 @@ fn run_branch_diff(case_repo: &CaseRepo, branch_name: &str) -> ToolOutput {
     let mut used_bytes = 0usize;
     let mut truncated = false;
     let mut detail_path: Option<String> = None;
+    let mut detail_target = "branch";
     for mut entry in diffs {
         let diff_bytes = entry.unified_diff.as_ref().map_or(0, String::len);
         let remaining = CASE_BRANCH_DIFF_MAX_BYTES.saturating_sub(used_bytes);
@@ -911,6 +823,9 @@ fn run_branch_diff(case_repo: &CaseRepo, branch_name: &str) -> ToolOutput {
             continue;
         }
         truncated = true;
+        if entry.kind == DiffChangeKind::Deleted {
+            detail_target = "main";
+        }
         if bounded.is_empty() && remaining > 0 {
             if let Some(text) = entry.unified_diff.take() {
                 let cut = truncate_utf8_case_diff(&text, remaining);
@@ -941,7 +856,7 @@ fn run_branch_diff(case_repo: &CaseRepo, branch_name: &str) -> ToolOutput {
     });
     if truncated {
         out["hint"] = json!(format!(
-            "diff 文本超过单次返回上限（{CASE_BRANCH_DIFF_MAX_BYTES} 字节，共 {total_files} 个变更文件）；完整内容请按 path 调用 case_read(action=\"read_file\", target=\"branch\", path=\"{example_path}\") 查看。"
+            "diff 文本超过单次返回上限（{CASE_BRANCH_DIFF_MAX_BYTES} 字节，共 {total_files} 个变更文件）；完整内容请按 path 调用 case_read(action=\"read_file\", target=\"{detail_target}\", path=\"{example_path}\") 查看。"
         ));
     }
     ToolOutput::ok_json(out)

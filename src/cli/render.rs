@@ -3,7 +3,9 @@ use std::io::IsTerminal;
 use crate::agent::compact::effective_context_tokens;
 use crate::config::ColorMode;
 use crate::engine::{BranchFilesSnapshot, BranchPreview, CaseDetail, CaseSummary, PluginSummary};
-use crate::ledger::{BranchInfo, CheckStatus, ConfirmMergeOutcome, MainCommitSummary, VerifyReport};
+use crate::ledger::{
+    BranchInfo, CheckStatus, ConfirmMergeOutcome, MainCommitSummary, TimelineEntry, VerifyReport,
+};
 use crate::protocol::TokenUsage;
 use unicode_width::UnicodeWidthStr;
 
@@ -98,10 +100,9 @@ pub fn truncate_summary(raw: &str, max_chars: usize) -> String {
 }
 
 pub fn short_oid(oid: &str) -> &str {
-    if oid.len() > 8 {
-        &oid[..8]
-    } else {
-        oid
+    match oid.char_indices().nth(8) {
+        Some((index, _)) => &oid[..index],
+        None => oid,
     }
 }
 
@@ -251,6 +252,24 @@ pub fn render_branch_files(snap: &BranchFilesSnapshot, p: &AnsiPalette) -> Strin
     out.join("\n")
 }
 
+/// Render a `main` files snapshot as one deterministic Markdown document.
+/// Files are ordered by path; each body is kept verbatim under its own heading.
+pub fn render_main_export(snapshot: &BranchFilesSnapshot) -> String {
+    let mut files: Vec<_> = snapshot.files.iter().collect();
+    files.sort_by(|a, b| a.path.cmp(&b.path));
+    let mut out = String::from("# Clinical-OS · main\n");
+    for file in files {
+        out.push_str("\n---\n\n## ");
+        out.push_str(&file.path);
+        out.push_str("\n\n");
+        out.push_str(&file.content);
+        if !file.content.ends_with('\n') {
+            out.push('\n');
+        }
+    }
+    out
+}
+
 pub fn render_main_history(history: &[MainCommitSummary], p: &AnsiPalette) -> String {
     if history.is_empty() {
         return p.dim("暂无 main 过账记录。");
@@ -277,6 +296,77 @@ pub fn render_main_history(history: &[MainCommitSummary], p: &AnsiPalette) -> St
         ));
     }
     lines.join("\n")
+}
+
+pub fn render_timeline(entries: &[TimelineEntry], p: &AnsiPalette) -> String {
+    if entries.is_empty() {
+        return p.dim("暂无临床时间线记录（main 第一父链无可识别过账）。");
+    }
+    let effective: Vec<&TimelineEntry> = entries.iter().filter(|entry| entry.effective).collect();
+    let corrected: Vec<&TimelineEntry> = entries.iter().filter(|entry| !entry.effective).collect();
+    let mut out = Vec::new();
+    out.push(p.bold(&format!(
+        "临床事实时间线（按 Occurred-At 升序，共 {} 条）",
+        entries.len()
+    )));
+    out.push(p.green(&format!("当前有效（{}）", effective.len())));
+    if effective.is_empty() {
+        out.push(format!("  {}", p.dim("（无）")));
+    }
+    for entry in effective {
+        append_timeline_entry(&mut out, entry, false, p);
+    }
+    if !corrected.is_empty() {
+        out.push(String::new());
+        out.push(p.yellow(&format!("已冲正（不生效）（{}）", corrected.len())));
+        for entry in corrected {
+            append_timeline_entry(&mut out, entry, true, p);
+        }
+    }
+    out.join("\n")
+}
+
+fn append_timeline_entry(
+    out: &mut Vec<String>,
+    entry: &TimelineEntry,
+    is_corrected: bool,
+    p: &AnsiPalette,
+) {
+    let (status, oid) = if is_corrected {
+        (
+            p.yellow("[已冲正·不生效]"),
+            p.gray(short_oid(&entry.commit_oid)),
+        )
+    } else {
+        (p.green("[当前有效]"), p.bold(short_oid(&entry.commit_oid)))
+    };
+    out.push(format!(
+        "  {} {} | {} | {} | {}",
+        status,
+        oid,
+        p.cyan(entry.kind.as_str()),
+        entry.occurred_at,
+        entry.subject
+    ));
+    if let Some(target) = entry.corrects_commit.as_deref() {
+        out.push(format!(
+            "      {} {}",
+            p.dim("↳ 冲正目标:"),
+            p.yellow(short_oid(target))
+        ));
+    }
+    if !entry.corrected_by.is_empty() {
+        let corrected_by: Vec<&str> = entry
+            .corrected_by
+            .iter()
+            .map(|oid| short_oid(oid))
+            .collect();
+        out.push(format!(
+            "      {} {}",
+            p.dim("↳ 被冲正记录:"),
+            p.yellow(&corrected_by.join(", "))
+        ));
+    }
 }
 
 pub fn render_plugins_list(plugins: &[PluginSummary], p: &AnsiPalette) -> String {
@@ -609,6 +699,7 @@ pub fn render_tool_result_line(name: &str, is_error: bool, output: &str, p: &Ans
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::BranchFileContent;
 
     #[test]
     fn display_width_and_padding_align_ascii_and_cjk_columns() {
@@ -621,5 +712,114 @@ mod tests {
         assert_eq!(display_width(&a), 20);
         assert_eq!(display_width(&b), 20);
         assert_eq!(pad_right_display_width("已超出目标宽度", 4), "已超出目标宽度");
+    }
+
+    #[test]
+    fn main_export_is_path_sorted_verbatim_and_deterministic() {
+        let snapshot = BranchFilesSnapshot {
+            branch: "main".to_string(),
+            head_oid: Some("HEAD-MUST-NOT-APPEAR".to_string()),
+            read_only: true,
+            files: vec![
+                BranchFileContent {
+                    path: "notes/z-last.md".to_string(),
+                    size: 0,
+                    content: "Z 原文\n\n含空行\n".to_string(),
+                },
+                BranchFileContent {
+                    path: "notes/a-first.md".to_string(),
+                    size: 0,
+                    content: "A 原文无尾换行".to_string(),
+                },
+                BranchFileContent {
+                    path: "notes/m-middle.md".to_string(),
+                    size: 0,
+                    content: "## 文件内标题\n| 列 | 值 |\n|---|---|\n| A | 1 |".to_string(),
+                },
+            ],
+            proposal_draft: None,
+        };
+        let out = render_main_export(&snapshot);
+        assert!(out.starts_with("# Clinical-OS · main\n"));
+        let a_pos = out.find("## notes/a-first.md").unwrap();
+        let m_pos = out.find("## notes/m-middle.md").unwrap();
+        let z_pos = out.find("## notes/z-last.md").unwrap();
+        assert!(a_pos < m_pos && m_pos < z_pos);
+        assert!(out.contains("## notes/a-first.md\n\nA 原文无尾换行\n"));
+        assert!(out.contains(
+            "## notes/m-middle.md\n\n## 文件内标题\n| 列 | 值 |\n|---|---|\n| A | 1 |\n"
+        ));
+        assert!(out.ends_with("## notes/z-last.md\n\nZ 原文\n\n含空行\n"));
+        assert!(!out.contains("HEAD-MUST-NOT-APPEAR"));
+
+        let mut reversed = snapshot.clone();
+        reversed.files.reverse();
+        assert_eq!(out, render_main_export(&reversed));
+        assert_eq!(out.as_bytes(), render_main_export(&snapshot).as_bytes());
+    }
+
+    #[test]
+    fn timeline_renderer_separates_effective_and_corrected_records() {
+        let p = AnsiPalette { enabled: false };
+        let original_oid = "1111111111111111111111111111111111111111".to_string();
+        let correction_oid = "2222222222222222222222222222222222222222".to_string();
+        let entries = vec![
+            TimelineEntry {
+                commit_oid: original_oid.clone(),
+                subject: "原始误记".to_string(),
+                kind: crate::ledger::ClinicalKind::Visit,
+                occurred_at: "2026-12-16".to_string(),
+                effective: false,
+                corrected_by: vec![correction_oid.clone()],
+                corrects_commit: None,
+            },
+            TimelineEntry {
+                commit_oid: correction_oid.clone(),
+                subject: "红字冲正".to_string(),
+                kind: crate::ledger::ClinicalKind::Correction,
+                occurred_at: "2026-12-17T08:00:00+08:00".to_string(),
+                effective: true,
+                corrected_by: Vec::new(),
+                corrects_commit: Some(original_oid.clone()),
+            },
+        ];
+
+        let out = render_timeline(&entries, &p);
+        let current_pos = out.find("当前有效（1）").unwrap();
+        let corrected_pos = out.find("已冲正（不生效）（1）").unwrap();
+        let original_pos = out.find("原始误记").unwrap();
+        let correction_pos = out.find("红字冲正").unwrap();
+        assert!(current_pos < corrected_pos);
+        assert!(correction_pos > current_pos && correction_pos < corrected_pos);
+        assert!(original_pos > corrected_pos);
+        assert!(out.contains("[当前有效]"));
+        assert!(out.contains("[已冲正·不生效]"));
+        assert!(out.contains(&format!("冲正目标: {}", short_oid(&original_oid))));
+        assert!(out.contains(&format!("被冲正记录: {}", short_oid(&correction_oid))));
+        assert!(render_timeline(&[], &p).contains("暂无临床时间线记录"));
+    }
+
+    #[test]
+    fn short_oid_and_timeline_renderer_tolerate_non_ascii_external_targets() {
+        assert_eq!(
+            short_oid("1111111111111111111111111111111111111111"),
+            "11111111"
+        );
+        assert_eq!(short_oid("short"), "short");
+        assert_eq!(short_oid("更正记录"), "更正记录");
+        assert_eq!(short_oid("更正记录更正记录更正记录"), "更正记录更正记录");
+
+        let p = AnsiPalette { enabled: false };
+        let entries = vec![TimelineEntry {
+            commit_oid: "1111111111111111111111111111111111111111".to_string(),
+            subject: "外部改写的冲正条目".to_string(),
+            kind: crate::ledger::ClinicalKind::Correction,
+            occurred_at: "2026-12-18".to_string(),
+            effective: true,
+            corrected_by: Vec::new(),
+            corrects_commit: Some("更正记录".to_string()),
+        }];
+        let out = render_timeline(&entries, &p);
+        assert!(out.contains("冲正目标: 更正记录"));
     }
 }

@@ -914,6 +914,54 @@ async fn branch_diff_caps_text_bytes_and_points_to_read_file() {
     assert!(hint.contains("case_read(action=\"read_file\""));
     assert!(hint.contains("path="));
     assert!(hint.contains(".md"));
+    assert!(hint.contains("target=\"branch\""));
+}
+
+#[tokio::test]
+async fn branch_diff_deleted_large_file_hint_points_to_main() {
+    let tmp = TempDir::new("branch-diff-deleted-bounds");
+    let repo = CaseRepo::init(tmp.path.join("case")).unwrap();
+    let big_path = "deleted_large.md";
+    let large = (1..=400)
+        .map(|i| format!("large {i:03} {}", "内容".repeat(40)))
+        .collect::<Vec<_>>()
+        .join("\n");
+    seed_main(&repo, &[(big_path, large.as_str())]);
+    let main_oid = repo.main_head_oid().unwrap();
+    assert!(
+        repo.read_main_file(big_path).unwrap().unwrap().len() > 24 * 1024,
+        "the file on main must exceed the branch_diff byte cap"
+    );
+    let branch = repo.create_branch("visit-delete-large", main_oid).unwrap();
+    branch
+        .commit_changes(
+            main_oid,
+            &[BranchFileOp::Delete {
+                path: big_path.into(),
+            }],
+            "delete the large file from main",
+        )
+        .unwrap();
+    assert!(branch.read_file(big_path).unwrap().is_none());
+    let ctx = context_with_branch(&repo, Some(branch));
+    let reg = ToolRegistry::for_context(&ctx);
+
+    let value = ok_json_tool(&reg, "case_read", &ctx, json!({ "action": "branch_diff" })).await;
+    assert_eq!(value["total_files"], 1);
+    assert_eq!(value["truncated"], true);
+    assert_eq!(value["diffs"][0]["path"], big_path);
+    assert_eq!(value["diffs"][0]["kind"], "deleted");
+    let hint = value["hint"].as_str().unwrap();
+    assert!(
+        hint.contains(&format!(
+            "case_read(action=\"read_file\", target=\"main\", path=\"{big_path}\")"
+        )),
+        "deleted file hint must point at main: {hint}"
+    );
+    assert!(
+        !hint.contains("target=\"branch\""),
+        "deleted file must not be hinted on branch: {hint}"
+    );
 }
 
 #[tokio::test]

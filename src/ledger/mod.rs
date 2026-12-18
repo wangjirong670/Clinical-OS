@@ -2,6 +2,7 @@ pub mod branch;
 pub mod case_id;
 pub mod main_gate;
 pub mod notes;
+pub mod timeline;
 pub mod trailers;
 pub mod verify_model;
 
@@ -26,6 +27,7 @@ pub use main_gate::{
     ConfirmMergeOutcome, ConfirmMergeRequest, DiffChangeKind, FileDiffEntry, MainGate, MergePreview,
 };
 pub use notes::CLINICAL_VERIFY_NOTES_REF;
+pub use timeline::{project_timeline, TimelineEntry};
 pub use trailers::{
     parse_posting_trailers, ClinicalKind, ParsedPostingTrailers, PostingMetadata,
 };
@@ -581,6 +583,15 @@ impl CaseRepo {
             cursor = next_first_parent;
         }
         Ok(out)
+    }
+
+    /// Read-only clinical timeline projection over all posting trailers on `main`'s
+    /// first-parent chain. Does not read working branches, notes, or verification state
+    /// and performs no writes.
+    #[allow(clippy::result_large_err)]
+    pub fn timeline(&self) -> Result<Vec<TimelineEntry>, LedgerError> {
+        let history = self.main_first_parent_history(usize::MAX)?;
+        timeline::project_timeline(&history)
     }
 
     /// Read any verification report attached to `commit_oid` using a short-lived `notes` platform.

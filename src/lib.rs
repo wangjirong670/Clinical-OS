@@ -11,6 +11,7 @@ pub mod protocol;
 pub mod provider;
 pub mod server;
 pub mod source;
+mod text_search;
 pub mod think_parser;
 pub mod tools;
 pub mod transcript;

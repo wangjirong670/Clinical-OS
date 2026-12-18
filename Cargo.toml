@@ -1,6 +1,6 @@
 [package]
 name = "clinical-os"
-version = "0.5.0"
+version = "0.6.0"
 edition = "2021"
 default-run = "clinical-os"
 license = "AGPL-3.0-only"
@@ -11,6 +11,7 @@ keywords = ["clinical", "medical", "ai-agent", "gitoxide", "ledger"]
 categories = ["science"]
 
 [dependencies]
+arboard = { version = "3", default-features = false, features = ["image-data"] }
 axum = "0.8"
 bytes = "1"
 chardetng = "0.1"
@@ -22,6 +23,7 @@ encoding_rs = "0.8"
 eventsource-stream = "0.2"
 futures = "0.3"
 gix = { version = "0.91", default-features = false, features = ["sha1", "revision", "blob-diff", "merge", "notes", "parallel", "max-control"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
 regex = "1"
 reqwest = { version = "0.12", default-features = false, features = ["stream", "json", "rustls-tls"] }
 rustyline = "15"

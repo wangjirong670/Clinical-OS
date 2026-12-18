@@ -204,6 +204,12 @@ pub enum CliCommand {
         #[arg(long, default_value_t = 20)]
         limit: usize,
     },
+    /// Project main ledger postings into a read-only clinical timeline (0 LLM calls).
+    Timeline {
+        /// Target case UUID or unique short prefix.
+        #[arg(long = "case", value_name = "CASE_ID")]
+        case_id: String,
+    },
 }
 
 #[derive(Debug, Clone, Subcommand)]

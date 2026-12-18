@@ -13,6 +13,12 @@ fn temp_dir(tag: &str) -> PathBuf {
     p
 }
 
+/// `ToolOutput::err` wraps the message in `{"error": "..."}`; unwrap it for exact-message assertions.
+fn tool_error_text(out: &clinical_os::tools::ToolOutput) -> String {
+    let v: Value = serde_json::from_str(&out.content).unwrap();
+    v["error"].as_str().unwrap().to_string()
+}
+
 #[tokio::test]
 async fn read_source_paginates_by_lines_and_bytes_and_handles_long_single_line() {
     let dir = temp_dir("read_source_bounds");
@@ -102,6 +108,208 @@ async fn read_source_paginates_by_lines_and_bytes_and_handles_long_single_line()
     assert_eq!(giant_val["end_line"], 1);
     assert_eq!(giant_val["truncated"], true);
     assert!(giant_val["hint"].as_str().unwrap().contains("start_line=2"));
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn read_source_keeps_failing_on_prefixed_paths_and_appends_contract_hint() {
+    let dir = temp_dir("read_source_prefix_hint");
+    fs::write(dir.join("foo.md"), "唯一正文 FOO_MARKER\n第二行\n").unwrap();
+
+    let source_root = SourceRoot::new(&dir).unwrap();
+    let ctx = ToolContext {
+        source_root: Some(source_root),
+        ..ToolContext::default()
+    };
+    let reg = ToolRegistry::for_context(&ctx);
+    let read_tool = reg.get("read_source").unwrap();
+
+    // Sanity: the real relative path succeeds, so the prefixed forms below are not failing for lack of a file.
+    let ok_out = read_tool
+        .execute(json!({ "rel_path": "foo.md" }), &ctx)
+        .await;
+    assert!(!ok_out.is_error);
+    assert!(ok_out.content.contains("FOO_MARKER"));
+
+    const PRIMARY_HINT: &str = "（主只读真源无需 primary: 前缀，请直接传相对路径 \"foo.md\"）";
+
+    // 1. `primary:foo.md` still errors (no auto-strip/retry), keeps the original error prefix + path, and appends the hint.
+    let primary_out = read_tool
+        .execute(json!({ "rel_path": "primary:foo.md" }), &ctx)
+        .await;
+    assert!(primary_out.is_error);
+    let primary_msg = tool_error_text(&primary_out);
+    assert!(primary_msg.starts_with("read_source 读取失败: "));
+    assert!(primary_msg.contains("primary:foo.md"));
+    assert!(primary_msg.ends_with(PRIMARY_HINT));
+    assert!(
+        !primary_msg.contains("FOO_MARKER"),
+        "must not auto-strip the prefix and read the file"
+    );
+
+    // 2. `@primary:foo.md` gets the primary hint, not the generic leading-'@' hint.
+    let at_primary_out = read_tool
+        .execute(json!({ "rel_path": "@primary:foo.md" }), &ctx)
+        .await;
+    assert!(at_primary_out.is_error);
+    let at_primary_msg = tool_error_text(&at_primary_out);
+    assert!(at_primary_msg.starts_with("read_source 读取失败: "));
+    assert!(at_primary_msg.contains("@primary:foo.md"));
+    assert!(at_primary_msg.ends_with(PRIMARY_HINT));
+    assert!(!at_primary_msg.contains("rel_path 无需前导"));
+    assert!(!at_primary_msg.contains("FOO_MARKER"));
+
+    // 3. `@foo.md` still errors and gets only the generic leading-'@' contract hint.
+    let at_out = read_tool
+        .execute(json!({ "rel_path": "@foo.md" }), &ctx)
+        .await;
+    assert!(at_out.is_error);
+    let at_msg = tool_error_text(&at_out);
+    assert!(at_msg.starts_with("read_source 读取失败: "));
+    assert!(at_msg.contains("@foo.md"));
+    assert!(at_msg.ends_with("（rel_path 无需前导 '@'）"));
+    assert!(!at_msg.contains("FOO_MARKER"));
+
+    // 4. Nested values echo the remainder with only the prefix removed in the hint.
+    let nested_out = read_tool
+        .execute(json!({ "rel_path": "primary:sub/bar.md" }), &ctx)
+        .await;
+    assert!(nested_out.is_error);
+    let nested_msg = tool_error_text(&nested_out);
+    assert!(
+        nested_msg.ends_with("（主只读真源无需 primary: 前缀，请直接传相对路径 \"sub/bar.md\"）")
+    );
+
+    // 5. Unrelated missing paths keep the plain error without any prefix hint.
+    let missing_out = read_tool
+        .execute(json!({ "rel_path": "missing.md" }), &ctx)
+        .await;
+    assert!(missing_out.is_error);
+    let missing_msg = tool_error_text(&missing_out);
+    assert!(missing_msg.starts_with("read_source 读取失败: "));
+    assert!(missing_msg.contains("missing.md"));
+    assert!(!missing_msg.contains("无需"));
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn case_read_keeps_failing_on_prefixed_paths_and_appends_contract_hint() {
+    let dir = temp_dir("case_read_prefix_hint");
+    let repo = CaseRepo::init(&dir).unwrap();
+    let main0 = repo.main_head_oid().unwrap();
+    let branch = repo.create_branch("visit-hint", main0).unwrap();
+
+    let ctx = ToolContext {
+        case_repo: Some(repo),
+        branch: Some(branch),
+        ..ToolContext::default()
+    };
+    let reg = ToolRegistry::for_context(&ctx);
+    let write_tool = reg.get("case_write").unwrap();
+    let read_tool = reg.get("case_read").unwrap();
+
+    let w_out = write_tool
+        .execute(
+            json!({
+                "ops": [{ "action": "upsert", "path": "note.md", "content": "唯一正文 NOTE_MARKER\n" }],
+                "commit_message": "seed note"
+            }),
+            &ctx,
+        )
+        .await;
+    assert!(!w_out.is_error, "seed note failed: {}", w_out.content);
+
+    // Sanity: the bare relative path succeeds on the current working branch.
+    let ok_out = read_tool
+        .execute(json!({ "action": "read_file", "path": "note.md" }), &ctx)
+        .await;
+    assert!(!ok_out.is_error);
+    assert!(ok_out.content.contains("NOTE_MARKER"));
+
+    const HINT: &str = "（case_read 的 path 无需 case: 或 '@' 前缀）";
+
+    // 1. `@note.md` is a valid repo-relative path shape -> reaches the not-found branch: still errors + hint.
+    let at_out = read_tool
+        .execute(json!({ "action": "read_file", "path": "@note.md" }), &ctx)
+        .await;
+    assert!(at_out.is_error);
+    let at_msg = tool_error_text(&at_out);
+    assert!(at_msg.contains("文件 '@note.md' 不存在"));
+    assert!(at_msg.ends_with(HINT));
+    assert!(!at_msg.contains("NOTE_MARKER"));
+
+    // 2. `case:note.md` is rejected by repo path validation -> read-error branch keeps original path/error + hint.
+    let case_out = read_tool
+        .execute(
+            json!({ "action": "read_file", "path": "case:note.md" }),
+            &ctx,
+        )
+        .await;
+    assert!(case_out.is_error);
+    let case_msg = tool_error_text(&case_out);
+    assert!(case_msg.starts_with("读取文件 'case:note.md' 失败: "));
+    assert!(case_msg.ends_with(HINT));
+    assert!(!case_msg.contains("NOTE_MARKER"));
+
+    // 3. `@case:note.md` -> same read-error branch with the original path preserved.
+    let at_case_out = read_tool
+        .execute(
+            json!({ "action": "read_file", "path": "@case:note.md" }),
+            &ctx,
+        )
+        .await;
+    assert!(at_case_out.is_error);
+    let at_case_msg = tool_error_text(&at_case_out);
+    assert!(at_case_msg.starts_with("读取文件 '@case:note.md' 失败: "));
+    assert!(at_case_msg.ends_with(HINT));
+    assert!(!at_case_msg.contains("NOTE_MARKER"));
+
+    // 4. Explicit target=main behaves the same.
+    let main_out = read_tool
+        .execute(
+            json!({ "action": "read_file", "target": "main", "path": "@case:note.md" }),
+            &ctx,
+        )
+        .await;
+    assert!(main_out.is_error);
+    let main_msg = tool_error_text(&main_out);
+    assert!(main_msg.starts_with("读取文件 '@case:note.md' 失败: "));
+    assert!(main_msg.ends_with(HINT));
+
+    // 5. Unrelated argument errors keep their old message without the prefix hint.
+    let missing_path = read_tool
+        .execute(json!({ "action": "read_file" }), &ctx)
+        .await;
+    assert!(missing_path.is_error);
+    let missing_path_msg = tool_error_text(&missing_path);
+    assert!(missing_path_msg.contains("read_file 需要提供 path 参数"));
+    assert!(!missing_path_msg.contains("无需"));
+
+    let bad_oid = read_tool
+        .execute(
+            json!({
+                "action": "read_file",
+                "path": "case:note.md",
+                "commit_oid": "not-a-sha"
+            }),
+            &ctx,
+        )
+        .await;
+    assert!(bad_oid.is_error);
+    let bad_oid_msg = tool_error_text(&bad_oid);
+    assert!(bad_oid_msg.contains("commit_oid 非法"));
+    assert!(!bad_oid_msg.contains("无需"));
+
+    // 6. A plain missing relative path keeps the old not-found message with no hint.
+    let plain_missing = read_tool
+        .execute(json!({ "action": "read_file", "path": "missing.md" }), &ctx)
+        .await;
+    assert!(plain_missing.is_error);
+    let plain_missing_msg = tool_error_text(&plain_missing);
+    assert!(plain_missing_msg.contains("文件 'missing.md' 不存在"));
+    assert!(!plain_missing_msg.contains("无需"));
 
     let _ = fs::remove_dir_all(&dir);
 }

@@ -1,4 +1,8 @@
+pub mod at;
+pub mod attach;
+pub mod clipboard;
 pub mod commands;
+pub mod doctor;
 pub mod render;
 pub mod repl;
 
@@ -33,7 +37,7 @@ use crate::tools::ToolDefinitionSpec;
 use self::render::{
     render_branch_files, render_branch_preview, render_branches_list, render_case_detail,
     render_cases_list, render_main_history, render_mcp_summary, render_merge_outcome,
-    render_plugins_list, truncate_summary, AnsiPalette,
+    render_plugins_list, render_timeline, truncate_summary, AnsiPalette,
 };
 
 /// Placeholder provider used in interactive REPL when a non-mock remote provider lacks an API key,
@@ -564,6 +568,17 @@ async fn run_atomic_subcommand(args: &CliArgs, config: AppConfig) -> ExitCode {
                     print_json(&json!({ "ok": true, "history": history }));
                 } else {
                     let _ = write_stdout_line(&render_main_history(&history, &palette));
+                }
+                ExitCode::SUCCESS
+            }
+            Err(err) => print_engine_error(&err, json_mode),
+        },
+        CliCommand::Timeline { case_id } => match engine.timeline(case_id) {
+            Ok(timeline) => {
+                if json_mode {
+                    print_json(&json!({ "ok": true, "timeline": timeline }));
+                } else {
+                    let _ = write_stdout_line(&render_timeline(&timeline, &palette));
                 }
                 ExitCode::SUCCESS
             }

@@ -24,7 +24,7 @@ use crate::config::{
 use crate::ledger::{
     BranchFileOp, BranchInfo, CaseId, CaseRepo, ClinicalKind, ConfirmMergeOutcome,
     ConfirmMergeRequest, LedgerError, LiveSourceSha256, MainCommitSummary, MainMonotonicityStatus,
-    MergePreview, MergeProposalDraft, StaleLockFile, TreeFileEntry, VerifyReport,
+    MergePreview, MergeProposalDraft, StaleLockFile, TimelineEntry, TreeFileEntry, VerifyReport,
 };
 use crate::mcp::{
     McpManager, McpProxyTool, McpServerSummary, McpSummary,
@@ -597,6 +597,9 @@ pub struct SessionContextInfo {
     pub last_usage: Option<TokenUsage>,
     pub clinician_instructions_path: Option<String>,
     pub clinician_instructions_loaded: bool,
+    /// Whether this session has already frozen its `CLINICIAN.md` snapshot.
+    /// `false` means the file has not been read into this session yet.
+    pub clinician_instructions_snapshot_taken: bool,
     pub plugins: Vec<PluginSummary>,
     pub source_file_count: usize,
 }
@@ -950,6 +953,14 @@ impl ClinicalEngine {
         Ok(dir)
     }
 
+    /// Resolve `<data_dir>/cases` for read-only lookups without creating anything on disk.
+    #[allow(clippy::result_large_err)]
+    fn cases_root_path(&self) -> Result<PathBuf, EngineError> {
+        let cfg = self.current_config();
+        let data_dir = cfg.data_dir.ok_or(EngineError::DataDirNotConfigured)?;
+        Ok(data_dir.join("cases"))
+    }
+
     pub fn transcript_store(&self) -> Result<TranscriptStore, EngineError> {
         let cfg = self.current_config();
         let data_dir = cfg.data_dir.ok_or(EngineError::DataDirNotConfigured)?;
@@ -1251,7 +1262,13 @@ impl ClinicalEngine {
             });
         }
 
-        let root = self.cases_root_dir()?;
+        let root = self.cases_root_path()?;
+        if !root.is_dir() {
+            return Err(EngineError::NotFound {
+                code: "case_not_found",
+                message: format!("未找到病例仓 (case_id={raw})"),
+            });
+        }
         let entries = fs::read_dir(&root)
             .map_err(|err| EngineError::Io(format!("扫描病例目录失败: {err}")))?;
 
@@ -1322,7 +1339,10 @@ impl ClinicalEngine {
     }
 
     pub fn list_cases(&self) -> Result<Vec<CaseSummary>, EngineError> {
-        let root = self.cases_root_dir()?;
+        let root = self.cases_root_path()?;
+        if !root.is_dir() {
+            return Ok(Vec::new());
+        }
         let mut cases = Vec::new();
         if let Ok(entries) = fs::read_dir(&root) {
             for entry in entries.flatten() {
@@ -1417,6 +1437,12 @@ impl ClinicalEngine {
     ) -> Result<Vec<MainCommitSummary>, EngineError> {
         let (_, repo) = self.find_case_repo(id_or_prefix)?;
         Ok(repo.main_first_parent_history(limit)?)
+    }
+
+    #[allow(clippy::result_large_err)]
+    pub fn timeline(&self, id_or_prefix: &str) -> Result<Vec<TimelineEntry>, EngineError> {
+        let (_, repo) = self.find_case_repo(id_or_prefix)?;
+        Ok(repo.timeline()?)
     }
 
     pub fn list_branches(&self, id_or_prefix: &str) -> Result<Vec<BranchInfo>, EngineError> {
@@ -2667,6 +2693,7 @@ impl ClinicalEngine {
         };
 
         let instr_path = cfg.resolve_instructions_path();
+        let clinician_instructions_snapshot_taken = cached_instr.is_some();
         let clinician_instructions_loaded = match cached_instr {
             Some(opt) => opt.is_some(),
             None => cfg.load_clinician_instructions_once().is_some(),
@@ -2705,6 +2732,7 @@ impl ClinicalEngine {
             last_usage,
             clinician_instructions_path: instr_path.map(|p| display_clean_path(&p)),
             clinician_instructions_loaded,
+            clinician_instructions_snapshot_taken,
             plugins,
             source_file_count,
         }
@@ -3153,6 +3181,98 @@ mod tests {
         );
         assert_eq!(q1.status, crate::ledger::CheckStatus::Pass);
         assert_eq!(q2.status, crate::ledger::CheckStatus::Pass);
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn read_only_case_lookups_do_not_create_cases_root_and_create_case_still_works() {
+        let tmp = std::env::temp_dir().join(format!("cos_engine_nocases_{}", uuid::Uuid::new_v4()));
+        let data_dir = tmp.join("data");
+        fs::create_dir_all(&data_dir).unwrap();
+        let cfg = AppConfig {
+            data_dir: Some(data_dir.clone()),
+            ..AppConfig::default()
+        };
+        let engine = ClinicalEngine::new(cfg, Arc::new(MockProvider::new()));
+        let cases_dir = data_dir.join("cases");
+        let missing_hex = "0123456789abcdef";
+
+        // Empty data_dir: read-only lookups succeed / report NotFound and never create <data_dir>/cases.
+        assert!(engine.list_cases().unwrap().is_empty());
+        assert!(
+            !cases_dir.exists(),
+            "list_cases must not create <data_dir>/cases"
+        );
+
+        match engine.find_case_repo(missing_hex) {
+            Err(EngineError::NotFound { code, message }) => {
+                assert_eq!(code, "case_not_found");
+                assert_eq!(message, format!("未找到病例仓 (case_id={missing_hex})"));
+            }
+            other => panic!("expected NotFound, got {other:?}"),
+        }
+        assert!(
+            !cases_dir.exists(),
+            "find_case_repo must not create <data_dir>/cases"
+        );
+
+        // A valid full UUID that is not present behaves the same; invalid input is still rejected first.
+        let missing_uuid = uuid::Uuid::new_v4().to_string();
+        assert!(matches!(
+            engine.find_case_repo(&missing_uuid),
+            Err(EngineError::NotFound { .. })
+        ));
+        assert!(matches!(
+            engine.find_case_repo("not-a-hex-id!"),
+            Err(EngineError::InvalidInput { .. })
+        ));
+        assert!(
+            !cases_dir.exists(),
+            "read-only lookups must leave <data_dir>/cases absent"
+        );
+
+        // create_case still creates the cases root on demand and the created case is usable.
+        let created = engine.create_case("新建病例").unwrap();
+        assert!(
+            cases_dir.is_dir(),
+            "create_case must create <data_dir>/cases"
+        );
+        let listed = engine.list_cases().unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].case_id, created.case_id);
+        let (name, repo) = engine.find_case_repo(&created.case_id[..8]).unwrap();
+        assert_eq!(name, created.name);
+        assert_eq!(repo.case_id().to_string(), created.case_id);
+        assert_eq!(engine.list_cases().unwrap().len(), 1);
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn read_only_case_lookups_do_not_create_a_missing_data_dir() {
+        let tmp = std::env::temp_dir().join(format!("cos_engine_nodata_{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&tmp).unwrap();
+        let data_dir = tmp.join("never-created-data");
+        let cfg = AppConfig {
+            data_dir: Some(data_dir.clone()),
+            ..AppConfig::default()
+        };
+        let engine = ClinicalEngine::new(cfg, Arc::new(MockProvider::new()));
+
+        assert!(engine.list_cases().unwrap().is_empty());
+        assert!(matches!(
+            engine.find_case_repo("0123456789abcdef"),
+            Err(EngineError::NotFound { .. })
+        ));
+        assert!(
+            !data_dir.join("cases").exists(),
+            "read-only lookups must not create <data_dir>/cases"
+        );
+        assert!(
+            !data_dir.exists(),
+            "read-only lookups must not create the data dir itself"
+        );
 
         let _ = fs::remove_dir_all(&tmp);
     }
