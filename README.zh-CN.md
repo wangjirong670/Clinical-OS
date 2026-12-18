@@ -3,7 +3,7 @@
 **面向人工智能时代的原生临床操作系统内核 —— 纯 Rust 单二进制构建，前端形态解耦，以不可变 `gix` Git 临床账本、确定性红黄绿三灯验真门禁与人类「确认·留痕」权责边界为核心。**
 
 [![License: AGPL-3.0-only](https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/release-v0.5.0-brightgreen.svg)](https://github.com/wangjirong670/Clinical-OS/releases)
+[![Version](https://img.shields.io/badge/release-v0.6.0-brightgreen.svg)](https://github.com/wangjirong670/Clinical-OS/releases)
 [![Rust](https://img.shields.io/badge/Rust-2021%20Single%20Binary-orange.svg)](Cargo.toml)
 [![CI](https://github.com/wangjirong670/Clinical-OS/actions/workflows/ci.yml/badge.svg)](https://github.com/wangjirong670/Clinical-OS/actions/workflows/ci.yml)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25309305.svg)](https://doi.org/10.5281/zenodo.25309305)
@@ -136,7 +136,7 @@ flowchart LR
 
 ## 内部探索性实证（6 道长程对抗场景）
 
-> **方法学与复现边界说明**：下表为**作者内部执行的探索性工程压力对照**，**并非**独立第三方临床基准评测。测试日期为 `2026-12-16`，基于与 `v0.4.x`–`v0.5.x` 共享同一核心账本、只读源与 Agent 引擎的构建，对照组与实验组均使用 `deepseek-flash`（`https://api.deepseek.com/v1`）。下表记录确定性 HTTP/CLI 状态码、Prompt Cache 实测 `read / input` token 计数与作者并排人工观察；原始会话日志及 T4a 所涉正版参考教材未纳入公开仓，**所有确定性不变量的可完全复现验证以仓内 224 项自动化测试（截至 `v0.5.0`，共 19 个测试套件，可随时运行 `cargo test --locked` 复现）及 `examples/demo-guideline/` 零版权合成指南为准。**
+> **方法学与复现边界说明**：下表为**作者内部执行的探索性工程压力对照**，**并非**独立第三方临床基准评测。测试日期为 `2026-12-16`，基于与 `v0.4.x`–`v0.6.x` 共享同一核心账本、只读源与 Agent 引擎的构建，对照组与实验组均使用 `deepseek-flash`（`https://api.deepseek.com/v1`）。下表记录确定性 HTTP/CLI 状态码、Prompt Cache 实测 `read / input` token 计数与作者并排人工观察；原始会话日志及 T4a 所涉正版参考教材未纳入公开仓，**所有确定性不变量的可完全复现验证以仓内 313 项自动化测试（截至 `v0.6.0`，共 20 个测试套件，可随时运行 `cargo test --locked` 复现）及 `examples/demo-guideline/` 零版权合成指南为准。**
 
 | 题号 | 长程对抗场景 | Clinical-OS 确定性内核实测行为 | Prompt Cache（`read / in`） | 对照观察（对比裸模型） |
 |---|---|---|---:|---|
@@ -151,7 +151,7 @@ flowchart LR
 
 ## 核心工程架构
 
-- **纯 Rust 前端无关内核（约 3.2 万行 Rust 源码；截至 `v0.5.0`，`src/` 共 59 个 `.rs` 文件）**：单文件独立二进制，零外部 `git` 命令依赖、零私有数据锁死（病例即标准 Git 仓库，会话轨迹为仓外只读追加 JSONL）。
+- **纯 Rust 前端无关内核（约 3.6 万行 Rust 源码；截至 `v0.6.0`，`src/` 共 65 个 `.rs` 文件）**：单文件独立二进制，零外部 `git` 命令依赖、零私有数据锁死（病例即标准 Git 仓库，会话轨迹为仓外只读追加 JSONL）。
 - **前端形态解耦 + 纯 HTTP/SSE JSON API**：面向临床的最终交互形态（继续深化 CLI/TUI、独立桌面 GUI 还是多端工作台）**目前尚未定型，且严格不属于系统不变量**。现阶段仅随内核内置一套轻量**参考 CLI 入口**（流式 REPL、无头 `-p`、0-LLM 子命令）及纯 HTTP/SSE JSON API 服务（`serve --port 0`），方便后续任意前端形态无痛插拔。
 - **三大标准上游 LLM 协议 + Mock**：`openai-chat`（OpenAI Chat Completions 及兼容本地/云端接口）、`openai-responses`（含 `prompt_cache_key`）、`anthropic-messages`（严守 2~3 个稳定 `cache_control: ephemeral` 断点），外加离线 `mock`（确定性离线 provider，是本地测试 provider，不是上游协议）。
 - **专科无关的标准 Plugin 体系**：内核绝不写死任何专科代码，按统一标准目录即插即用：
@@ -210,6 +210,11 @@ cargo run --bin clinical-os
 - `/case new <名称> [分支]` —— 新建 Git 病例账本并开启工作分支
 - `/review`（`/diff`）—— 纯内存干跑 Diff + 三灯体检明细 + 引文上下文
 - `/merge` —— 审阅预填合并提案卡并执行人类「确认·留痕并合并」
+- `/timeline` —— 按 `Occurred-At` 升序投影当前病例 `main` 临床事实时间线（明确分离当前有效与已冲正记录）
+- `/copy` 与 `/export [输出路径]` —— 一键复制最近一条正式回复到剪贴板，或将 `main` 导出为确定性 Markdown 档案
+- `/attach [<文件路径>|clear]` —— 暂存本机文件随下一轮发送（支持 `Ctrl+V` / `Alt+V` 剪贴板贴图，以及 `@` 本机/`@primary:`/`@source:`/`@plugin:`/`@case:` 路径 Tab 补全）
+- `/clinician [edit]` 与 `/<skill-name>` —— 查看或调用 `$EDITOR` 编辑 `CLINICIAN.md`（新会话生效），或人类主动点名调用已加载专科技能
+- `/doctor` —— 五组只读一键体检（Provider `/models`、真源挂载、插件告警、`CLINICIAN.md` 快照、病例仓陈旧锁与 `main` 单调性）
 - `/compact` —— 手动阶梯折叠早期对话（原始记录永久留存仓外 JSONL）
 - `/mcp [reload]` —— 查看已发现的 MCP 服务/工具状态，或重载 `.mcp.json` 供新会话生效
 
@@ -226,6 +231,7 @@ cargo run --bin clinical-os -- branch list --case <CASE_ID>
 cargo run --bin clinical-os -- review --case <CASE_ID> --branch <BRANCH>
 cargo run --bin clinical-os -- merge --case <CASE_ID> --branch <BRANCH> --kind visit --occurred-at 2026-12-17 --subject "随访复查"
 cargo run --bin clinical-os -- history --case <CASE_ID>
+cargo run --bin clinical-os -- timeline --case <CASE_ID>
 cargo run --bin clinical-os -- plugins
 cargo run --bin clinical-os -- mcp --json
 ```
@@ -234,7 +240,7 @@ cargo run --bin clinical-os -- mcp --json
 
 ## 演进方向
 
-- **`v0.5.0`（当前版本）**：完整纯 Rust 无头内核（`gix` 双父账本、三灯门禁、原址只读源、三大标准上游 LLM 协议 + 本地 `mock`、Prompt Cache 与 `/compact`、标准 Plugin 与 `builtin:plugin-author`、仓外多模态附件）、**只读 Subagent 上下文隔离**（`subagent` + `model_profiles`）、**标准 `.mcp.json` MCP 客户端**（Stdio / Streamable HTTP、零孤儿进程管理、仓外 `mcp_outputs/` 落盘）、纯 HTTP/SSE JSON API 后端与轻量参考 CLI 入口。
+- **`v0.6.0`（当前版本 · 核心正式封仓里程碑）**：完整纯 Rust 无头内核（`gix` 双父账本、三灯门禁、原址只读源、三大标准上游 LLM 协议 + 本地 `mock`、Prompt Cache 与 `/compact`、标准 Plugin 与 `builtin:plugin-author`、仓外多模态附件）、**只读 Subagent 上下文隔离**（`subagent` + `model_profiles`）、**标准 `.mcp.json` MCP 客户端**（Stdio / Streamable HTTP、零孤儿进程管理、仓外 `mcp_outputs/` 落盘）、**只读确定性临床时间线**（`timeline` / `/timeline`）、低阻力参考 CLI 原语（`/copy`、`/export`、`/attach`、`Ctrl+V`/`Alt+V` 剪贴板贴图、`@` 四命名空间路径补全、`/clinician`、`/doctor`、`/<skill>`）、纯 HTTP/SSE JSON API 后端与 **313 项离线自动化测试全绿**。核心底座自本版本起正式封仓（默认只读维护，仅修复真实 bug 与不变量缺陷）。
 - **下一阶段（按真实临床瓶颈按需演进，死守极薄内核）**：
   - **开放前端形态探索**：最终面向临床的 CLI / GUI / 多端客户端形态尚未定型，均经由开放 HTTP/SSE JSON API 与核心解耦演进；
   - **专科 Plugin 与 MCP 生态**：基于标准目录（`SKILL.md` + 只读 `sources/` + 外部确定性 `.mcp.json` 解析器/计算器）扩展专科能力，内核永久保持专科无关。

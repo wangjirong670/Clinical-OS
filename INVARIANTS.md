@@ -96,8 +96,9 @@ Authority follows **Git branch boundaries**, never static format locks imposed o
 
 ## 3. Current Shape & Explicit Non-Goals
 
-### Current Runtime Shape (`v0.5.x`)
-- **Pure-Rust UI-agnostic core single binary**: Core engine (`ledger` / `source` / `agent` / `provider` / `plugins` / `tools` / `mcp` / `engine`) + read-only `subagent` isolation (`ToolAccess::ReadOnly` + `model_profiles`) + thin `.mcp.json` MCP client (Stdio & Streamable HTTP with OS-level process containment and out-of-repo `mcp_outputs/` spill) + pure HTTP/SSE JSON API daemon (`serve --port 0`) + lightweight Reference CLI (streaming inline REPL, headless `-p`, 0-LLM deterministic subcommands). The final clinician-facing frontend form (CLI / GUI / multi-client) remains intentionally unfixed, explicitly a non-invariant, and cleanly decoupled over open protocols.
+### Current Runtime Shape (`v0.6.0` — Core-Frozen)
+- **Pure-Rust UI-agnostic core single binary**: Core engine (`ledger` including deterministic `timeline` projection / `source` / `agent` / `provider` / `plugins` / `tools` / `mcp` / `engine`) + read-only `subagent` isolation (`ToolAccess::ReadOnly` + `model_profiles`) + thin `.mcp.json` MCP client (Stdio & Streamable HTTP with OS-level process containment and out-of-repo `mcp_outputs/` spill) + pure HTTP/SSE JSON API daemon (`serve --port 0`) + lightweight Reference CLI (streaming inline REPL with `/timeline`, `/copy`, `/export`, `/attach`, `Ctrl+V`/`Alt+V` clipboard PNG capture, `@` four-namespace path completion, `/clinician`, `/doctor`, `/<skill>`; headless `-p`; and 0-LLM deterministic subcommands). The final clinician-facing frontend form (CLI / GUI / multi-client) remains intentionally unfixed, explicitly a non-invariant, and cleanly decoupled over open protocols.
+- **Core-frozen posture**: With `v0.6.0`, the pure-Rust core runtime is feature-complete and read-only by default (changes scoped strictly to real observed bugs, invariant fixes, or explicitly authorized enhancements).
 - **Upstream LLM protocols + offline mock**: `openai-chat`, `openai-responses`, and `anthropic-messages`, plus a deterministic offline `mock` test provider.
 
 ### Explicit Non-Goals (Guardrails Against Paradigm Drift)

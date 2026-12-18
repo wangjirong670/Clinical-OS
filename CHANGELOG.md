@@ -4,6 +4,29 @@ All notable changes to **Clinical-OS** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] - 2026-12-18
+
+> **Core-Frozen Milestone**: With `v0.6.0`, the pure-Rust UI-agnostic Clinical-OS core runtime is feature-complete and enters a frozen, read-only-by-default maintenance posture (changes limited to real observed bugs, invariant fixes, or explicitly scoped future work).
+
+### Added
+- **Deterministic Read-Only Clinical Timeline (`src/ledger/timeline.rs`, `tests/phase4_timeline.rs`)**:
+  - Zero-LLM `clinical-os timeline --case <CASE_ID> [--json]` subcommand and REPL `/timeline` projecting all `main` first-parent postings sorted by `Occurred-At` (timezone-normalized) with `main` parent-chain tie-breaking.
+  - Explicitly separates **currently effective** clinical facts from **reversed / superseded** entries (`Corrects-Commit` / `corrected_by`) while rejecting malformed `Occurred-At` trailers deterministically (`InvalidTrailer`, never silently skipping).
+- **Low-Friction Reference CLI Primitives (`src/cli/{attach,clipboard,at,doctor,commands,repl}.rs`)**:
+  - **Clinical Output Exits**: `/copy` (copies the last non-empty `Done` assistant reply to the OS clipboard with injectable test boundary) and `/export [path]` (0-LLM deterministic Markdown export of current case `main`, defaulting to `<data_dir>/exports/<case_id_prefix>-main.md`).
+  - **Zero-Friction Attachments & Clipboard Images**: `/attach [<file>|clear]` reusing out-of-repo `AttachmentStore` (50 MiB cap, sha256 dedup, directory rejection, never copied into case repos) plus `Ctrl+V` / `Alt+V` clipboard PNG capture (`arboard` + `image`, immediate `Cmd::Repaint` hint redraw, `Enter` to stage, `Ctrl+C`/EOF to discard without writing to disk; plain text falls through to default paste).
+  - **`@` Path Completion & Reference Staging**: Tab completion across local files (`@<path>` / `@"<path>"`), primary source (`@primary:`), named sources (`@source:<alias>/`), plugin sources (`@plugin:<name>/`), and active case branch/main (`@case:`), including quoted namespace continuation; existing local files auto-stage on submit while missing/unreadable path-like references show gentle non-blocking notices (plain mentions like `@Alice` stay silent).
+  - **Clinician Preferences & Explicit Skill Invocation**: `/clinician [edit]` (inspect `CLINICIAN.md` path/snapshot/content or edit via `$EDITOR` with automatic untouched-placeholder cleanup across normal exit, non-zero exit, and launch failure; mid-session snapshots never hot-reload) and `/<skill-name>` explicit Tab-completed invocation (built-in slash commands take precedence, supports `@` references).
+  - **One-Command Read-Only Diagnostics (`/doctor`)**: Async five-group health check covering provider `/models` reachability, read-only source mounts, plugin manifest/frontmatter load diagnostics (including `SKILL.md` paths), `CLINICIAN.md` snapshot/preview status, and case ledger stale locks / `main_monotonicity` — strictly read-only without creating `<data_dir>/cases` or mutating state.
+
+### Changed
+- **Boundary Hardening & Switch Hygiene**:
+  - Cached `last_reply` and `pending_attachments` clear only after successful session/case switches (`/clear`, `/reset`, `/case new|use|clear`, `/resume <id>` with session pre-check), while failed/read-only commands and same-case branch switches preserve staged state.
+  - `read_source` and `case_read(read_file)` append pure parameter-contract reminders on prefixed-path failures without mutating arguments or adding System Prompt rules; truncated deleted-file hints in `branch_diff` point cleanly to `target="main"`.
+  - Extracted shared pure-text matching and line-window helpers into private `src/text_search.rs` (`mod text_search;`, zero new public API) while keeping `search_source` and `case_read(search)` boundaries, error types, and output wording verbatim unchanged.
+- **Dependencies**: Added minimal feature-trimmed `arboard = { version = "3", default-features = false, features = ["image-data"] }` (pure-Rust `x11rb` on Linux, zero C header deps) and `image = { version = "0.25", default-features = false, features = ["png"] }`.
+- **Verification Coverage**: Expanded offline automated test coverage to **313 passing tests** across **20 suites** (`cargo test --locked`, zero external network required) and `~36k` Rust LOC across **65 files** in `src/`, plus live Windows Terminal and real-model (`deepseek-flash`) smoke verification.
+
 ## [0.5.0] - 2026-12-17
 
 ### Added
