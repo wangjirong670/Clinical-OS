@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use crate::config::ReasoningEffort;
+
 /// Role of a message in the in-memory conversation history.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -265,6 +267,10 @@ pub struct HealthResponse {
     pub auto_compact_percent: u8,
     #[serde(default)]
     pub input_modalities: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning_effort: Option<ReasoningEffort>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_profile_id: Option<String>,
 }
 
 /// Request body for `POST /api/chat`.
@@ -394,6 +400,8 @@ mod tests {
             context_window_tokens: Some(1_048_576),
             auto_compact_percent: 80,
             input_modalities: Vec::new(),
+            reasoning_effort: None,
+            active_profile_id: None,
         };
         assert_eq!(
             serde_json::to_value(&health).unwrap(),

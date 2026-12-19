@@ -160,6 +160,12 @@ impl Provider for AnthropicMessagesProvider {
                 map_tool_choice(tool_choice.as_deref())
             };
 
+            // Deliberately ignore `options.reasoning_effort` and never inject `thinking`.
+            // The core does not echo Anthropic's private signed thinking blocks back across
+            // turns, so enabling extended thinking here would trigger HTTP 400 on multi-step
+            // tool_use without model-specific hardcoding.
+            let _ = options.reasoning_effort;
+
             let payload = AnthropicRequest {
                 model: &self.model,
                 max_tokens: self.max_tokens,
@@ -765,5 +771,84 @@ fn merge_anthropic_usage(acc: &mut Option<TokenUsage>, u: &Value) {
     }
     if incoming.cache_write_tokens.is_some() {
         slot.cache_write_tokens = incoming.cache_write_tokens;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::ReasoningEffort;
+    use axum::{http::header, response::IntoResponse, routing::post, Json, Router};
+    use std::sync::{Arc, Mutex};
+    use tokio::net::TcpListener;
+
+    async fn capture_request_body(effort: Option<ReasoningEffort>) -> Value {
+        let captured = Arc::new(Mutex::new(None::<Value>));
+        let captured_srv = Arc::clone(&captured);
+        let app = Router::new().route(
+            "/messages",
+            post(move |Json(body): Json<Value>| {
+                let captured_srv = Arc::clone(&captured_srv);
+                async move {
+                    *captured_srv.lock().unwrap() = Some(body);
+                    (
+                        [(header::CONTENT_TYPE, "text/event-stream")],
+                        "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
+                    )
+                        .into_response()
+                }
+            }),
+        );
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let srv = tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+
+        let cfg = AppConfig {
+            provider: crate::config::ProviderKind::AnthropicMessages,
+            base_url: format!("http://{addr}"),
+            model: "claude-test".to_string(),
+            api_key: Some("test-key".to_string()),
+            idle_timeout: Duration::from_secs(10),
+            ..AppConfig::default()
+        };
+        let provider = AnthropicMessagesProvider::from_config(&cfg, 4096).unwrap();
+        let (tx, mut rx) = mpsc::channel(16);
+        let opts = ChatRequestOptions {
+            reasoning_effort: effort,
+            ..ChatRequestOptions::default()
+        };
+        provider
+            .stream_chat_with_options(
+                vec![ChatMessage::user("hi")],
+                Vec::new(),
+                None,
+                opts,
+                tx,
+                CancellationToken::new(),
+            )
+            .await;
+        while rx.recv().await.is_some() {}
+        srv.abort();
+        let body = captured.lock().unwrap().take().expect("captured body");
+        body
+    }
+
+    #[tokio::test]
+    async fn reasoning_effort_never_injects_thinking_field() {
+        for effort in [
+            None,
+            Some(ReasoningEffort::Off),
+            Some(ReasoningEffort::Low),
+            Some(ReasoningEffort::Medium),
+            Some(ReasoningEffort::High),
+        ] {
+            let body = capture_request_body(effort).await;
+            assert!(
+                body.get("thinking").is_none(),
+                "Anthropic request must never inject thinking for effort={effort:?}: {body}"
+            );
+        }
     }
 }

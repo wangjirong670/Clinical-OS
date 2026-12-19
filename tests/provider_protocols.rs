@@ -1168,6 +1168,7 @@ async fn openai_responses_carries_prompt_cache_key_and_emits_usage() {
             ChatRequestOptions {
                 cache_key: Some("case-42:sess-7".into()),
                 attachments_dir: None,
+                reasoning_effort: None,
             },
             tx,
             CancellationToken::new(),
@@ -1833,4 +1834,204 @@ async fn auto_compact_percent_accepts_free_range_and_triggers_at_exact_threshold
     assert_eq!(custom_json["auto_compact_percent"], 55);
 
     app_handle.abort();
+}
+
+#[tokio::test]
+async fn provider_probe_reuses_inactive_profile_saved_key_without_borrowing_active_key() {
+    let data_dir =
+        std::env::temp_dir().join(format!("clinical_os_probe_profile_{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&data_dir).unwrap();
+
+    let captured_auth = Arc::new(Mutex::new(Vec::<(Option<String>, Option<String>)>::new()));
+    let captured_clone = captured_auth.clone();
+    let app = Router::new().route(
+        "/v1/models",
+        axum::routing::get(move |headers: axum::http::HeaderMap| {
+            let captured_clone = captured_clone.clone();
+            async move {
+                let auth = headers
+                    .get(header::AUTHORIZATION)
+                    .and_then(|v| v.to_str().ok())
+                    .map(str::to_string);
+                let x_api_key = headers
+                    .get("x-api-key")
+                    .and_then(|v| v.to_str().ok())
+                    .map(str::to_string);
+                captured_clone.lock().unwrap().push((auth, x_api_key));
+                axum::Json(json!({
+                    "data": [{
+                        "id": "inactive-probe-model",
+                        "display_name": "Inactive Probe Model",
+                        "context_window": 128000,
+                        "max_output_tokens": 8192
+                    }]
+                }))
+            }
+        }),
+    );
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mock_addr = listener.local_addr().unwrap();
+    let mock_server = tokio::spawn(async move {
+        axum::serve(listener, app).await.unwrap();
+    });
+
+    let init_cfg = AppConfig {
+        data_dir: Some(data_dir.clone()),
+        ..AppConfig::default()
+    };
+    let (base, _state, app_handle) = spawn_clinical_app(
+        init_cfg,
+        Arc::new(clinical_os::provider::mock::MockProvider::new()),
+    )
+    .await;
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+
+    // 1. Save active profile with its own private key
+    let active_res = client
+        .put(format!("{base}/api/provider/profiles/active-main"))
+        .json(&json!({
+            "name": "Active Main",
+            "provider": "openai-chat",
+            "base_url": format!("http://{mock_addr}/v1"),
+            "model": "active-model",
+            "api_key_env": "CLINICAL_OS_TEST_UNSET_ACTIVE_KEY",
+            "api_key": "sk-active-saved",
+            "max_tokens": 2048,
+            "auto_compact_percent": 75,
+            "activate": true
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(active_res.status(), StatusCode::OK);
+
+    // 2. Save inactive profile with its own private key (activate: false)
+    let inactive_res = client
+        .put(format!("{base}/api/provider/profiles/inactive-standby"))
+        .json(&json!({
+            "name": "Inactive Standby",
+            "provider": "openai-chat",
+            "base_url": format!("http://{mock_addr}/v1"),
+            "model": "inactive-probe-model",
+            "api_key_env": "CLINICAL_OS_TEST_UNSET_INACTIVE_KEY",
+            "api_key": "sk-inactive-saved",
+            "max_tokens": 2048,
+            "auto_compact_percent": 75,
+            "activate": false
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(inactive_res.status(), StatusCode::OK);
+
+    // 3. Save inactive profile with NO private key (activate: false)
+    let inactive_nokey_res = client
+        .put(format!("{base}/api/provider/profiles/inactive-nokey"))
+        .json(&json!({
+            "name": "Inactive NoKey",
+            "provider": "openai-chat",
+            "base_url": format!("http://{mock_addr}/v1"),
+            "model": "inactive-probe-model",
+            "api_key_env": "CLINICAL_OS_TEST_UNSET_NOKEY_ENV",
+            "max_tokens": 2048,
+            "auto_compact_percent": 75,
+            "activate": false
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(inactive_nokey_res.status(), StatusCode::OK);
+
+    // Seed a data_dir/.env value for both inactive env and a distinct Anthropic env
+    std::fs::write(
+        data_dir.join(".env"),
+        "CLINICAL_OS_TEST_UNSET_INACTIVE_KEY=sk-from-dotenv\nCLINICAL_OS_TEST_CROSS_ANTHROPIC_KEY=sk-ant-from-dotenv\n",
+    )
+    .unwrap();
+
+    // 4. Probe inactive profile with profile_id and NO explicit api_key -> saved private key beats .env
+    let probe_saved: Value = client
+        .post(format!("{base}/api/provider/probe"))
+        .json(&json!({
+            "provider": "openai-chat",
+            "base_url": format!("http://{mock_addr}/v1"),
+            "profile_id": "inactive-standby",
+            "model": "inactive-probe-model"
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(probe_saved["reachable"], true);
+    assert_eq!(probe_saved["matched_model"]["id"], "inactive-probe-model");
+
+    // 5. Explicit api_key still overrides the saved profile key
+    let probe_override: Value = client
+        .post(format!("{base}/api/provider/probe"))
+        .json(&json!({
+            "provider": "openai-chat",
+            "base_url": format!("http://{mock_addr}/v1"),
+            "profile_id": "inactive-standby",
+            "api_key": "sk-explicit-draft",
+            "model": "inactive-probe-model"
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(probe_override["reachable"], true);
+
+    // 6. Inactive profile without a saved key must NOT borrow the active profile's key
+    let probe_nokey: Value = client
+        .post(format!("{base}/api/provider/probe"))
+        .json(&json!({
+            "provider": "openai-chat",
+            "base_url": format!("http://{mock_addr}/v1"),
+            "profile_id": "inactive-nokey",
+            "model": "inactive-probe-model"
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(probe_nokey["reachable"], true);
+
+    // 7. Switching to a different provider + env var while editing an existing profile
+    // must NOT reuse the old profile's private key across providers
+    let probe_cross_provider: Value = client
+        .post(format!("{base}/api/provider/probe"))
+        .json(&json!({
+            "provider": "anthropic-messages",
+            "base_url": format!("http://{mock_addr}/v1"),
+            "profile_id": "inactive-standby",
+            "api_key_env": "CLINICAL_OS_TEST_CROSS_ANTHROPIC_KEY",
+            "model": "inactive-probe-model"
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(probe_cross_provider["reachable"], true);
+
+    {
+        let auths = captured_auth.lock().unwrap();
+        assert_eq!(auths.len(), 4);
+        assert_eq!(auths[0].0.as_deref(), Some("Bearer sk-inactive-saved"));
+        assert_eq!(auths[1].0.as_deref(), Some("Bearer sk-explicit-draft"));
+        assert_eq!(auths[2].0.as_deref(), None);
+        assert_eq!(auths[3].0.as_deref(), None);
+        assert_eq!(auths[3].1.as_deref(), Some("sk-ant-from-dotenv"));
+    }
+
+    app_handle.abort();
+    mock_server.abort();
+    let _ = std::fs::remove_dir_all(&data_dir);
 }

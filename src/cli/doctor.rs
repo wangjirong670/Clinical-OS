@@ -1,128 +1,29 @@
-use serde::Serialize;
-
-use crate::config::{ConfigSource, ProviderKind};
-use crate::engine::{CaseSummary, ProviderProbeInput, SourceMountEntry, SourceMountsOverview};
+#[cfg(test)]
+use crate::engine::CaseSummary;
+use crate::engine::{SourceMountEntry, SourceMountsOverview};
+pub use crate::engine::{
+    DoctorCasesSection, DoctorClinicianSection, DoctorPluginsSection, DoctorProviderSection,
+    DoctorReport,
+};
 use crate::ledger::MainMonotonicityStatus;
-use crate::plugins::PluginDiagnostic;
+#[cfg(test)]
 use crate::provider::models_probe::ProviderProbeResult;
 use crate::source::display_clean_path;
 
 use super::commands::{api_key_source_label, config_source_label, ReplState};
 use super::render::{short_oid, AnsiPalette};
 
-/// Machine-readable snapshot of one read-only `/doctor` run.
-#[derive(Debug, Clone, Serialize)]
-pub struct DoctorReport {
-    pub provider: DoctorProviderSection,
-    pub sources: SourceMountsOverview,
-    pub plugins: DoctorPluginsSection,
-    pub clinician: DoctorClinicianSection,
-    pub cases: DoctorCasesSection,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct DoctorProviderSection {
-    pub provider: ProviderKind,
-    pub model: String,
-    pub base_url: String,
-    pub config_source: ConfigSource,
-    pub has_api_key: bool,
-    pub api_key_source: String,
-    pub probe: ProviderProbeResult,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct DoctorPluginsSection {
-    pub plugin_count: usize,
-    pub skill_count: usize,
-    pub diagnostics: Vec<PluginDiagnostic>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct DoctorClinicianSection {
-    pub path: Option<String>,
-    pub exists: bool,
-    pub clinician_instructions_loaded: bool,
-    pub clinician_instructions_snapshot_taken: bool,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct DoctorCasesSection {
-    pub cases: Vec<CaseSummary>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-}
-
 /// Collects the five health groups without mutating configuration, ledgers or lock files.
 /// A failing probe or case listing is recorded in its own section and never aborts the report.
 pub async fn collect_doctor_report(state: &ReplState) -> DoctorReport {
-    let engine = &state.engine;
-
-    // 1. Provider: local config snapshot + one read-only `/models` probe (mock stays offline).
-    let view = engine.get_provider_config_view();
-    let probe = engine
-        .probe_provider_models(ProviderProbeInput {
-            provider: view.provider,
-            base_url: view.base_url.clone(),
-            api_key_env: Some(view.api_key_env.clone()),
-            api_key: None,
-            model: Some(view.model.clone()),
-        })
-        .await;
-    let provider = DoctorProviderSection {
-        provider: view.provider,
-        model: view.model,
-        base_url: view.base_url,
-        config_source: view.config_source,
-        has_api_key: view.has_api_key,
-        api_key_source: view.api_key_source.to_string(),
-        probe,
-    };
-
-    // 2. Read-only source mount availability.
-    let sources = engine.list_source_mounts();
-
-    // 3. Non-fatal plugin / skill load diagnostics from this single registry load.
-    let registry = engine.load_plugin_registry();
-    let plugins = DoctorPluginsSection {
-        plugin_count: registry.plugins().len(),
-        skill_count: registry.skills().count(),
-        diagnostics: registry.diagnostics().to_vec(),
-    };
-
-    // 4. CLINICIAN.md path / existence plus the current session snapshot truth.
-    let config = engine.current_config();
-    let resolved = config.resolve_instructions_path();
-    let exists = resolved.as_deref().is_some_and(|path| path.exists());
-    let path = resolved.as_deref().map(display_clean_path);
-    let info = engine.session_context_info(
-        state.active_case_id.as_deref(),
-        state.active_branch.as_deref(),
-        Some(&state.session_id),
-    );
-    let clinician = DoctorClinicianSection {
-        path,
-        exists,
-        clinician_instructions_loaded: info.clinician_instructions_loaded,
-        clinician_instructions_snapshot_taken: info.clinician_instructions_snapshot_taken,
-    };
-
-    // 5. Case ledger health: stale lock files and main monotonicity for every case.
-    let cases = match engine.list_cases() {
-        Ok(cases) => DoctorCasesSection { cases, error: None },
-        Err(err) => DoctorCasesSection {
-            cases: Vec::new(),
-            error: Some(err.to_string()),
-        },
-    };
-
-    DoctorReport {
-        provider,
-        sources,
-        plugins,
-        clinician,
-        cases,
-    }
+    state
+        .engine
+        .collect_doctor_report(
+            state.active_case_id.as_deref(),
+            state.active_branch.as_deref(),
+            Some(&state.session_id),
+        )
+        .await
 }
 
 pub fn render_doctor_report(report: &DoctorReport, p: &AnsiPalette) -> String {
@@ -512,6 +413,7 @@ mod tests {
                 session_id: Some(state.session_id.clone()),
                 enable_tools: Some(true),
                 attachments: Vec::new(),
+                reasoning_effort: None,
             })
             .unwrap();
         while started.rx.recv().await.is_some() {}

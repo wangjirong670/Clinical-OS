@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::sync::Arc;
 
 use axum::extract::{Path as AxumPath, Query, State};
@@ -41,6 +42,58 @@ pub async fn get_case_detail(
 ) -> Response {
     match state.engine.get_case_detail(&case_id, 50) {
         Ok(case) => Json(json!({ "ok": true, "case": case })).into_response(),
+        Err(err) => map_engine_error(err),
+    }
+}
+
+pub async fn get_case_timeline(
+    State(state): State<Arc<AppState>>,
+    AxumPath(case_id): AxumPath<String>,
+) -> Response {
+    let (_, repo) = match state.engine.find_case_repo(&case_id) {
+        Ok(found) => found,
+        Err(err) => return map_engine_error(err),
+    };
+    match repo.timeline() {
+        Ok(entries) => Json(json!({
+            "ok": true,
+            "case_id": repo.case_id().to_string(),
+            "entries": entries,
+        }))
+        .into_response(),
+        Err(err) => map_engine_error(err.into()),
+    }
+}
+
+pub async fn export_case_main(
+    State(state): State<Arc<AppState>>,
+    AxumPath(case_id): AxumPath<String>,
+) -> Response {
+    match state.engine.export_main_markdown(&case_id) {
+        Ok(export) => Json(json!({
+            "ok": true,
+            "case_id": export.case_id,
+            "file_count": export.file_count,
+            "filename": export.filename,
+            "markdown": export.markdown,
+        }))
+        .into_response(),
+        Err(err) => map_engine_error(err),
+    }
+}
+
+pub async fn delete_branch(
+    State(state): State<Arc<AppState>>,
+    AxumPath((case_id, branch)): AxumPath<(String, String)>,
+) -> Response {
+    match state.engine.delete_branch(&case_id, &branch) {
+        Ok(deleted_branch) => Json(json!({
+            "ok": true,
+            "case_id": case_id,
+            "branch": deleted_branch,
+            "deleted": true,
+        }))
+        .into_response(),
         Err(err) => map_engine_error(err),
     }
 }
@@ -235,6 +288,58 @@ pub async fn confirm_and_merge_branch(
 pub async fn list_sources(State(state): State<Arc<AppState>>) -> Response {
     match state.engine.list_sources() {
         Ok(res) => Json(res).into_response(),
+        Err(err) => map_engine_error(err),
+    }
+}
+
+pub async fn list_source_mounts(State(state): State<Arc<AppState>>) -> Response {
+    Json(json!({
+        "ok": true,
+        "mounts": state.engine.list_source_mounts(),
+    }))
+    .into_response()
+}
+
+#[derive(Debug, Deserialize)]
+pub struct AddSourceMountRequest {
+    pub path: String,
+    #[serde(default)]
+    pub alias: Option<String>,
+}
+
+pub async fn add_source_mount(
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<AddSourceMountRequest>,
+) -> Response {
+    match state
+        .engine
+        .add_source_mount(Path::new(&req.path), req.alias.as_deref())
+    {
+        Ok(mount) => (
+            StatusCode::CREATED,
+            Json(json!({
+                "ok": true,
+                "mount": mount,
+                "mounts": state.engine.list_source_mounts(),
+            })),
+        )
+            .into_response(),
+        Err(err) => map_engine_error(err),
+    }
+}
+
+pub async fn remove_source_mount(
+    State(state): State<Arc<AppState>>,
+    AxumPath(alias): AxumPath<String>,
+) -> Response {
+    match state.engine.remove_source_mount(&alias) {
+        Ok(removed_path) => Json(json!({
+            "ok": true,
+            "alias": alias,
+            "removed_path": removed_path,
+            "mounts": state.engine.list_source_mounts(),
+        }))
+        .into_response(),
         Err(err) => map_engine_error(err),
     }
 }

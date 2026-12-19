@@ -10,6 +10,7 @@ use tokio_util::sync::CancellationToken;
 use crate::agent::normalize::normalize_history;
 use crate::agent::parallel::{ToolExecResult, ToolExecutor};
 use crate::attachments::AttachmentStore;
+use crate::config::ReasoningEffort;
 use crate::ledger::CaseId;
 use crate::protocol::{ChatMessage, FinishReason, StreamEvent, TokenUsage, ToolCall};
 use crate::provider::{ChatRequestOptions, Provider};
@@ -33,6 +34,7 @@ const STEP_EVENT_CHANNEL_CAPACITY: usize = 128;
 pub struct AgentConfig {
     pub tool_timeout: Duration,
     pub repeat_warning_threshold: usize,
+    pub reasoning_effort: Option<ReasoningEffort>,
 }
 
 impl Default for AgentConfig {
@@ -40,6 +42,7 @@ impl Default for AgentConfig {
         Self {
             tool_timeout: DEFAULT_TOOL_TIMEOUT,
             repeat_warning_threshold: DEFAULT_REPEAT_WARNING_THRESHOLD,
+            reasoning_effort: None,
         }
     }
 }
@@ -164,6 +167,7 @@ impl AgentRuntime {
                 .filter(|s| !s.is_empty())
                 .map(str::to_string),
             attachments_dir,
+            reasoning_effort: self.config.reasoning_effort,
         };
 
         let mut total_reasoning = String::new();

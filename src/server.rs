@@ -1,11 +1,12 @@
 use std::convert::Infallible;
 use std::sync::Arc;
 
-use axum::extract::{DefaultBodyLimit, State};
-use axum::http::{header, HeaderName, HeaderValue};
+use axum::extract::{DefaultBodyLimit, Request, State};
+use axum::http::{header, HeaderName, HeaderValue, Method, StatusCode};
+use axum::middleware::{self, Next};
 use axum::response::sse::{Event, Sse};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use futures::stream;
 use serde::Deserialize;
@@ -104,18 +105,44 @@ pub fn build_router(state: Arc<AppState>) -> Router {
     Router::new()
         .route("/api/health", get(health))
         .route("/api/workspace/status", get(api::workspace_status))
+        .route("/api/doctor", get(api::config::get_doctor_report))
+        .route(
+            "/api/clinician",
+            get(api::config::get_clinician_instructions)
+                .put(api::config::update_clinician_instructions),
+        )
+        .route("/api/mcp/reload", post(api::config::reload_mcp))
         .route(
             "/api/provider/config",
             get(api::config::get_provider_config).post(api::config::update_provider_config),
         )
         .route("/api/provider/probe", post(api::config::probe_provider_models))
+        .route(
+            "/api/provider/profiles",
+            get(api::config::list_provider_profiles),
+        )
+        .route(
+            "/api/provider/profiles/{profile_id}",
+            axum::routing::put(api::config::upsert_provider_profile)
+                .delete(api::config::delete_provider_profile),
+        )
+        .route(
+            "/api/provider/profiles/{profile_id}/activate",
+            post(api::config::activate_provider_profile),
+        )
         .route("/api/chat", post(chat))
         .route("/api/reset", post(reset))
         .route("/api/cases", get(api::cases::list_cases).post(api::cases::create_case))
         .route("/api/cases/{case_id}", get(api::cases::get_case_detail))
+        .route("/api/cases/{case_id}/timeline", get(api::cases::get_case_timeline))
+        .route("/api/cases/{case_id}/export", get(api::cases::export_case_main))
         .route(
             "/api/cases/{case_id}/branches",
             get(api::cases::list_branches).post(api::cases::create_branch),
+        )
+        .route(
+            "/api/cases/{case_id}/branches/{branch}",
+            delete(api::cases::delete_branch),
         )
         .route(
             "/api/cases/{case_id}/branches/{branch}/files",
@@ -130,9 +157,20 @@ pub fn build_router(state: Arc<AppState>) -> Router {
             post(api::cases::confirm_and_merge_branch),
         )
         .route("/api/sources", get(api::cases::list_sources))
+        .route(
+            "/api/sources/mounts",
+            get(api::cases::list_source_mounts).post(api::cases::add_source_mount),
+        )
+        .route(
+            "/api/sources/mounts/{alias}",
+            delete(api::cases::remove_source_mount),
+        )
         .route("/api/sources/context", get(api::cases::get_source_context))
         .route("/api/sessions", get(api::sessions::list_sessions))
-        .route("/api/sessions/{session_id}", get(api::sessions::get_session_transcript))
+        .route(
+            "/api/sessions/{session_id}",
+            get(api::sessions::get_session_transcript).delete(api::sessions::delete_session),
+        )
         .route(
             "/api/sessions/{session_id}/restore",
             post(api::sessions::restore_session_transcript),
@@ -155,12 +193,74 @@ pub fn build_router(state: Arc<AppState>) -> Router {
             "/api/attachments/folders/{folder_id}/finalize",
             post(api::attachments::finalize_attachment_folder),
         )
+        .layer(middleware::from_fn(local_cors_middleware))
         .with_state(state)
+}
+
+/// Strictly allows loopback dev servers and Tauri webview origins; never returns `*`.
+pub(crate) fn is_allowed_local_origin(origin: &str) -> bool {
+    let Ok(parsed) = url::Url::parse(origin) else {
+        return false;
+    };
+    match parsed.scheme() {
+        "tauri" => parsed.host_str() == Some("localhost"),
+        "http" | "https" => matches!(
+            parsed.host_str(),
+            Some("localhost" | "127.0.0.1" | "[::1]" | "tauri.localhost")
+        ),
+        _ => false,
+    }
+}
+
+async fn local_cors_middleware(req: Request, next: Next) -> Response {
+    let allowed_origin = req
+        .headers()
+        .get(header::ORIGIN)
+        .and_then(|v| v.to_str().ok())
+        .filter(|origin| is_allowed_local_origin(origin))
+        .and_then(|origin| HeaderValue::from_str(origin).ok());
+
+    if req.method() == Method::OPTIONS {
+        if let Some(origin_hdr) = allowed_origin {
+            let mut resp = StatusCode::NO_CONTENT.into_response();
+            let headers = resp.headers_mut();
+            headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, origin_hdr);
+            headers.append(header::VARY, HeaderValue::from_static("Origin"));
+            headers.insert(
+                header::ACCESS_CONTROL_ALLOW_METHODS,
+                HeaderValue::from_static("GET, POST, PUT, DELETE, OPTIONS"),
+            );
+            headers.insert(
+                header::ACCESS_CONTROL_ALLOW_HEADERS,
+                HeaderValue::from_static("content-type, authorization"),
+            );
+            headers.insert(
+                header::ACCESS_CONTROL_MAX_AGE,
+                HeaderValue::from_static("600"),
+            );
+            return resp;
+        }
+    }
+
+    let mut resp = next.run(req).await;
+    if let Some(origin_hdr) = allowed_origin {
+        let headers = resp.headers_mut();
+        headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, origin_hdr);
+        headers.append(header::VARY, HeaderValue::from_static("Origin"));
+        headers.insert(
+            header::ACCESS_CONTROL_EXPOSE_HEADERS,
+            HeaderValue::from_static("x-clinical-session-id"),
+        );
+    }
+    resp
 }
 
 async fn health(State(state): State<Arc<AppState>>) -> Json<HealthResponse> {
     let cfg = state.current_config();
     let provider = state.current_provider();
+    let active_profile_id = cfg
+        .effective_active_provider_profile()
+        .map(str::to_string);
     Json(HealthResponse {
         ok: true,
         provider: provider.name().to_string(),
@@ -170,6 +270,8 @@ async fn health(State(state): State<Arc<AppState>>) -> Json<HealthResponse> {
         context_window_tokens: cfg.context_window_tokens,
         auto_compact_percent: cfg.auto_compact_percent,
         input_modalities: cfg.input_modalities,
+        reasoning_effort: cfg.reasoning_effort,
+        active_profile_id,
     })
 }
 
@@ -213,6 +315,8 @@ struct ChatTurnRequest {
     enable_tools: Option<bool>,
     #[serde(default)]
     attachments: Vec<ChatAttachmentInput>,
+    #[serde(default)]
+    reasoning_effort: Option<crate::config::ReasoningEffort>,
 }
 
 async fn chat(State(state): State<Arc<AppState>>, Json(req): Json<ChatTurnRequest>) -> Response {
@@ -230,6 +334,7 @@ async fn chat(State(state): State<Arc<AppState>>, Json(req): Json<ChatTurnReques
                 filename: a.filename,
             })
             .collect(),
+        reasoning_effort: req.reasoning_effort,
     };
 
     let started = match state.engine.start_chat_turn(input) {
@@ -481,6 +586,8 @@ mod tests {
                 context_window_tokens: None,
                 auto_compact_percent: 80,
                 input_modalities: Vec::new(),
+                reasoning_effort: None,
+                active_profile_id: None,
             }
         );
 
@@ -1300,6 +1407,1291 @@ mod tests {
         assert!(!sys3.contains("偏好1"));
 
         server_task.abort();
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[tokio::test]
+    async fn local_cors_exposes_clinical_session_id_header() {
+        let provider = ScriptedProvider::new(vec![Box::new(|_messages, tx, _cancel| {
+            Box::pin(async move {
+                let _ = tx
+                    .send(StreamEvent::ContentDelta { text: "ok".into() })
+                    .await;
+                let _ = tx
+                    .send(StreamEvent::Done {
+                        finish_reason: FinishReason::Stop,
+                    })
+                    .await;
+            })
+        })]);
+
+        let state = AppState::new(test_config(), provider);
+        let (addr, server_task) = spawn_test_server(Arc::clone(&state)).await;
+        let client = test_http_client();
+
+        let res = client
+            .post(format!("http://{addr}/api/chat"))
+            .header(header::ORIGIN, "http://localhost:5173")
+            .json(&ChatRequest {
+                message: "hello".into(),
+            })
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        assert!(
+            res.headers()
+                .get("x-clinical-session-id")
+                .and_then(|v| v.to_str().ok())
+                .is_some_and(|v| !v.is_empty()),
+            "expected non-empty x-clinical-session-id"
+        );
+        assert_eq!(
+            res.headers()
+                .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+                .and_then(|v| v.to_str().ok()),
+            Some("http://localhost:5173")
+        );
+        assert_eq!(
+            res.headers()
+                .get(header::ACCESS_CONTROL_EXPOSE_HEADERS)
+                .and_then(|v| v.to_str().ok()),
+            Some("x-clinical-session-id")
+        );
+        let _ = res.text().await.unwrap();
+
+        server_task.abort();
+    }
+
+    #[tokio::test]
+    async fn delete_scratch_session_removes_file_listing_and_memory_history() {
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "clinical_os_del_scratch_{}",
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&tmp_dir).unwrap();
+
+        let provider = ScriptedProvider::new(vec![Box::new(|_messages, tx, _cancel| {
+            Box::pin(async move {
+                let _ = tx
+                    .send(StreamEvent::ContentDelta {
+                        text: "pong".into(),
+                    })
+                    .await;
+                let _ = tx
+                    .send(StreamEvent::Done {
+                        finish_reason: FinishReason::Stop,
+                    })
+                    .await;
+            })
+        })]);
+
+        let mut cfg = test_config();
+        cfg.data_dir = Some(tmp_dir.clone());
+        let state = AppState::new(cfg, provider);
+        let (addr, server_task) = spawn_test_server(Arc::clone(&state)).await;
+        let client = test_http_client();
+
+        let chat_res = client
+            .post(format!("http://{addr}/api/chat"))
+            .json(&serde_json::json!({
+                "message": "ping",
+                "session_id": "sess-del-1"
+            }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(chat_res.status(), StatusCode::OK);
+        let _ = chat_res.text().await.unwrap();
+
+        let transcript_store = state.engine.transcript_store().unwrap();
+        let file_path = transcript_store
+            .session_path(None, None, "sess-del-1")
+            .unwrap();
+        assert!(file_path.is_file());
+        assert!(!state
+            .session_history_snapshot(None, None, "sess-del-1")
+            .is_empty());
+
+        let del_res = client
+            .delete(format!("http://{addr}/api/sessions/sess-del-1"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(del_res.status(), StatusCode::OK);
+        let body: serde_json::Value = del_res.json().await.unwrap();
+        assert_eq!(body["ok"], true);
+        assert_eq!(body["session_id"], "sess-del-1");
+        assert_eq!(body["deleted"], true);
+
+        assert!(!file_path.exists());
+        assert!(state
+            .session_history_snapshot(None, None, "sess-del-1")
+            .is_empty());
+
+        let list_res: serde_json::Value = client
+            .get(format!("http://{addr}/api/sessions"))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(list_res["ok"], true);
+        assert!(list_res["sessions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|v| v != "sess-del-1"));
+
+        server_task.abort();
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[tokio::test]
+    async fn delete_case_branch_session_supports_case_prefix() {
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "clinical_os_del_branch_{}",
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&tmp_dir).unwrap();
+
+        let mut cfg = test_config();
+        cfg.data_dir = Some(tmp_dir.clone());
+        let state = AppState::new(cfg, ScriptedProvider::new(vec![]));
+        let case = state.engine.create_case("delete-branch-case").unwrap();
+        let cid: crate::ledger::CaseId = case.case_id.parse().unwrap();
+        let prefix = &case.case_id[..8];
+        state.engine.create_branch(&case.case_id, "visit-1").unwrap();
+
+        let tstore = state.engine.transcript_store().unwrap();
+        tstore
+            .append(
+                Some(cid),
+                Some("visit-1"),
+                "sess-b1",
+                &crate::transcript::TranscriptRecord::UserMsg {
+                    content: "branch note".into(),
+                    timestamp: "2026-01-01T00:00:00Z".into(),
+                    attachments: Vec::new(),
+                },
+            )
+            .unwrap();
+        let file_path = tstore
+            .session_path(Some(cid), Some("visit-1"), "sess-b1")
+            .unwrap();
+        assert!(file_path.is_file());
+        state.engine.replace_history_for_session(
+            Some(&case.case_id),
+            Some("visit-1"),
+            "sess-b1".into(),
+            vec![crate::protocol::ChatMessage::user("branch note")],
+        );
+
+        let (addr, server_task) = spawn_test_server(Arc::clone(&state)).await;
+        let client = test_http_client();
+
+        let del_res = client
+            .delete(format!(
+                "http://{addr}/api/sessions/sess-b1?case_id={prefix}&branch=visit-1"
+            ))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(del_res.status(), StatusCode::OK);
+        let body: serde_json::Value = del_res.json().await.unwrap();
+        assert_eq!(body["ok"], true);
+        assert_eq!(body["session_id"], "sess-b1");
+        assert_eq!(body["deleted"], true);
+
+        assert!(!file_path.exists());
+        assert!(state
+            .session_history_snapshot(Some(&case.case_id), Some("visit-1"), "sess-b1")
+            .is_empty());
+
+        server_task.abort();
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[tokio::test]
+    async fn delete_session_returns_404_400_and_503_for_error_cases() {
+        // 503 when --data-dir is not configured
+        let no_data_state = AppState::new(test_config(), ScriptedProvider::new(vec![]));
+        let (addr_no_data, server_no_data) = spawn_test_server(no_data_state).await;
+        let client = test_http_client();
+
+        let res_503 = client
+            .delete(format!("http://{addr_no_data}/api/sessions/sess-any"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(res_503.status(), StatusCode::SERVICE_UNAVAILABLE);
+        let err_503: serde_json::Value = res_503.json().await.unwrap();
+        assert_eq!(err_503["code"], "data_dir_not_configured");
+        server_no_data.abort();
+
+        // 404 and 400 with data_dir configured
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "clinical_os_del_err_{}",
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&tmp_dir).unwrap();
+        let mut cfg = test_config();
+        cfg.data_dir = Some(tmp_dir.clone());
+        let state = AppState::new(cfg, ScriptedProvider::new(vec![]));
+        let (addr, server_task) = spawn_test_server(state).await;
+
+        let res_404 = client
+            .delete(format!("http://{addr}/api/sessions/does-not-exist"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(res_404.status(), StatusCode::NOT_FOUND);
+        let err_404: serde_json::Value = res_404.json().await.unwrap();
+        assert_eq!(err_404["ok"], false);
+        assert_eq!(err_404["code"], "session_not_found");
+
+        let res_400 = client
+            .delete(format!("http://{addr}/api/sessions/bad:id"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(res_400.status(), StatusCode::BAD_REQUEST);
+        let err_400: serde_json::Value = res_400.json().await.unwrap();
+        assert_eq!(err_400["ok"], false);
+        assert_eq!(err_400["code"], "invalid_session_id");
+
+        server_task.abort();
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[tokio::test]
+    async fn delete_session_active_turn_conflict_returns_409_and_keeps_file() {
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "clinical_os_del_busy_{}",
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&tmp_dir).unwrap();
+
+        let started = Arc::new(Notify::new());
+        let started_clone = Arc::clone(&started);
+        let release = Arc::new(Notify::new());
+        let release_clone = Arc::clone(&release);
+
+        let provider = ScriptedProvider::new(vec![Box::new(move |_msgs, tx, _cancel| {
+            let started = Arc::clone(&started_clone);
+            let release = Arc::clone(&release_clone);
+            Box::pin(async move {
+                let _ = tx
+                    .send(StreamEvent::ContentDelta {
+                        text: "working".into(),
+                    })
+                    .await;
+                started.notify_one();
+                release.notified().await;
+                let _ = tx
+                    .send(StreamEvent::Done {
+                        finish_reason: FinishReason::Stop,
+                    })
+                    .await;
+            })
+        })]);
+
+        let mut cfg = test_config();
+        cfg.data_dir = Some(tmp_dir.clone());
+        let state = AppState::new(cfg, provider);
+        let (addr, server_task) = spawn_test_server(Arc::clone(&state)).await;
+        let client = test_http_client();
+
+        let c1 = client.clone();
+        let req1 = tokio::spawn(async move {
+            let r = c1
+                .post(format!("http://{addr}/api/chat"))
+                .json(&serde_json::json!({
+                    "message": "hold",
+                    "session_id": "sess-busy"
+                }))
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(r.status(), StatusCode::OK);
+            r.text().await.unwrap()
+        });
+
+        started.notified().await;
+        let file_path = state
+            .engine
+            .transcript_store()
+            .unwrap()
+            .session_path(None, None, "sess-busy")
+            .unwrap();
+        assert!(file_path.is_file());
+
+        let del_busy = client
+            .delete(format!("http://{addr}/api/sessions/sess-busy"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(del_busy.status(), StatusCode::CONFLICT);
+        let err: serde_json::Value = del_busy.json().await.unwrap();
+        assert_eq!(err["ok"], false);
+        assert_eq!(err["code"], "active_turn_conflict");
+        assert!(file_path.is_file());
+
+        release.notify_one();
+        let _ = req1.await.unwrap();
+
+        let del_after = client
+            .delete(format!("http://{addr}/api/sessions/sess-busy"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(del_after.status(), StatusCode::OK);
+        assert!(!file_path.exists());
+
+        server_task.abort();
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[tokio::test]
+    async fn delete_session_preserves_merged_main_head_files_and_session_ref_trailer() {
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "clinical_os_del_main_intact_{}",
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&tmp_dir).unwrap();
+
+        let mut cfg = test_config();
+        cfg.data_dir = Some(tmp_dir.clone());
+        let state = AppState::new(cfg, ScriptedProvider::new(vec![]));
+        let case = state.engine.create_case("main-intact-case").unwrap();
+        let cid: crate::ledger::CaseId = case.case_id.parse().unwrap();
+        let sid = "sess-merged-ref";
+
+        state.engine.create_branch(&case.case_id, "visit-1").unwrap();
+        let branch_head = state
+            .engine
+            .write_branch_file(
+                &case.case_id,
+                "visit-1",
+                "note.md",
+                Some("初诊记录：神清，语利。".to_string()),
+                false,
+                Some("draft: add note.md".to_string()),
+            )
+            .unwrap();
+
+        let tstore = state.engine.transcript_store().unwrap();
+        tstore
+            .append(
+                Some(cid),
+                Some("visit-1"),
+                sid,
+                &crate::transcript::TranscriptRecord::UserMsg {
+                    content: "整理初诊记录".into(),
+                    timestamp: "2026-01-01T00:00:00Z".into(),
+                    attachments: Vec::new(),
+                },
+            )
+            .unwrap();
+
+        let outcome = state
+            .engine
+            .confirm_and_merge_branch(
+                &case.case_id,
+                "visit-1",
+                crate::engine::MergeBranchInput {
+                    expected_branch_head: branch_head,
+                    expected_main_head: case.main_head.clone(),
+                    kind: "visit".to_string(),
+                    occurred_at: "2026-01-01T00:00:00Z".to_string(),
+                    corrects_commit: None,
+                    subject: "visit-1 初诊合入".to_string(),
+                    body: None,
+                    confirmed_by: Some("tester".to_string()),
+                    session_ref: Some(sid.to_string()),
+                    acknowledge_unverified: false,
+                    delete_branch: false,
+                },
+            )
+            .unwrap();
+
+        let merged_main_head = outcome.merge_commit_oid.to_string();
+        let files_before = state.engine.get_branch_files(&case.case_id, "main").unwrap();
+        let history_before = state.engine.main_history(&case.case_id, 5).unwrap();
+        let ref_before = history_before[0]
+            .trailers
+            .as_ref()
+            .unwrap()
+            .session_ref
+            .clone();
+        assert_eq!(ref_before, sid);
+
+        let (addr, server_task) = spawn_test_server(Arc::clone(&state)).await;
+        let client = test_http_client();
+
+        let del_res = client
+            .delete(format!(
+                "http://{addr}/api/sessions/{sid}?case_id={}&branch=visit-1",
+                case.case_id
+            ))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(del_res.status(), StatusCode::OK);
+        assert!(!tstore
+            .session_path(Some(cid), Some("visit-1"), sid)
+            .unwrap()
+            .exists());
+
+        let detail_after = state.engine.get_case_detail(&case.case_id, 5).unwrap();
+        let files_after = state.engine.get_branch_files(&case.case_id, "main").unwrap();
+        let history_after = state.engine.main_history(&case.case_id, 5).unwrap();
+
+        assert_eq!(detail_after.main_head, merged_main_head);
+        assert_eq!(files_after.files.len(), files_before.files.len());
+        assert_eq!(
+            files_after
+                .files
+                .iter()
+                .find(|f| f.path == "note.md")
+                .map(|f| f.content.as_str()),
+            Some("初诊记录：神清，语利。")
+        );
+        assert_eq!(
+            history_after[0].trailers.as_ref().unwrap().session_ref,
+            ref_before
+        );
+        assert!(history_after[0]
+            .raw_message
+            .contains(&format!("Session-Ref: {sid}")));
+
+        server_task.abort();
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[tokio::test]
+    async fn reasoning_effort_health_provider_config_and_chat_override() {
+        use crate::config::ReasoningEffort;
+        use crate::provider::ChatRequestOptions;
+        use crate::tools::ToolDefinitionSpec;
+
+        struct RecordingProvider {
+            recorded_efforts: Mutex<Vec<Option<ReasoningEffort>>>,
+        }
+
+        impl Provider for RecordingProvider {
+            fn name(&self) -> &'static str {
+                "mock"
+            }
+
+            fn stream_chat<'a>(
+                &'a self,
+                _messages: Vec<ChatMessage>,
+                tx: mpsc::Sender<StreamEvent>,
+                _cancel: CancellationToken,
+            ) -> BoxFuture<'a, ()> {
+                Box::pin(async move {
+                    let _ = tx
+                        .send(StreamEvent::Done {
+                            finish_reason: FinishReason::Stop,
+                        })
+                        .await;
+                })
+            }
+
+            fn stream_chat_with_options<'a>(
+                &'a self,
+                _messages: Vec<ChatMessage>,
+                _tools: Vec<ToolDefinitionSpec>,
+                _tool_choice: Option<String>,
+                options: ChatRequestOptions,
+                tx: mpsc::Sender<StreamEvent>,
+                _cancel: CancellationToken,
+            ) -> BoxFuture<'a, ()> {
+                self.recorded_efforts
+                    .lock()
+                    .unwrap()
+                    .push(options.reasoning_effort);
+                Box::pin(async move {
+                    let _ = tx
+                        .send(StreamEvent::ContentDelta { text: "ok".into() })
+                        .await;
+                    let _ = tx
+                        .send(StreamEvent::Done {
+                            finish_reason: FinishReason::Stop,
+                        })
+                        .await;
+                })
+            }
+        }
+
+        let tmp_dir =
+            std::env::temp_dir().join(format!("cos_server_effort_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp_dir).unwrap();
+
+        let recorder = Arc::new(RecordingProvider {
+            recorded_efforts: Mutex::new(Vec::new()),
+        });
+        let cfg = AppConfig {
+            provider: crate::config::ProviderKind::Mock,
+            base_url: "https://api.deepseek.com/v1".to_string(),
+            model: "mock".to_string(),
+            data_dir: Some(tmp_dir.clone()),
+            reasoning_effort: Some(ReasoningEffort::Medium),
+            ..AppConfig::default()
+        };
+        let state = AppState::new(cfg, Arc::clone(&recorder) as Arc<dyn Provider>);
+        let (addr, server_task) = spawn_test_server(Arc::clone(&state)).await;
+        let client = test_http_client();
+
+        // 1. GET /api/health reports current reasoning_effort.
+        let health: serde_json::Value = client
+            .get(format!("http://{addr}/api/health"))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(health["reasoning_effort"], "medium");
+
+        // 2. POST /api/chat without override inherits config ("medium").
+        let r1 = client
+            .post(format!("http://{addr}/api/chat"))
+            .json(&serde_json::json!({ "message": "t1" }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r1.status(), StatusCode::OK);
+        let _ = r1.text().await.unwrap();
+
+        // 3. POST /api/chat with explicit null inherits config ("medium").
+        let r2 = client
+            .post(format!("http://{addr}/api/chat"))
+            .json(&serde_json::json!({ "message": "t2", "reasoning_effort": null }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r2.status(), StatusCode::OK);
+        let _ = r2.text().await.unwrap();
+
+        // 4. POST /api/chat with explicit override uses "high" only for that turn.
+        let r3 = client
+            .post(format!("http://{addr}/api/chat"))
+            .json(&serde_json::json!({ "message": "t3", "reasoning_effort": "high" }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r3.status(), StatusCode::OK);
+        let _ = r3.text().await.unwrap();
+
+        assert_eq!(
+            *recorder.recorded_efforts.lock().unwrap(),
+            vec![
+                Some(ReasoningEffort::Medium),
+                Some(ReasoningEffort::Medium),
+                Some(ReasoningEffort::High),
+            ]
+        );
+
+        // 5. GET + POST /api/provider/config round-trip persists reasoning_effort.
+        let view1: serde_json::Value = client
+            .get(format!("http://{addr}/api/provider/config"))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(view1["reasoning_effort"], "medium");
+
+        let view2: serde_json::Value = client
+            .post(format!("http://{addr}/api/provider/config"))
+            .json(&serde_json::json!({
+                "provider": "mock",
+                "base_url": "https://api.deepseek.com/v1",
+                "model": "mock",
+                "max_tokens": 4096,
+                "auto_compact_percent": 80,
+                "input_modalities": [],
+                "reasoning_effort": "off"
+            }))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(view2["reasoning_effort"], "off");
+
+        let saved = crate::config::SavedConfig::load(&tmp_dir)
+            .unwrap()
+            .expect("saved config.json");
+        assert_eq!(saved.reasoning_effort, Some(ReasoningEffort::Off));
+
+        let health2: serde_json::Value = client
+            .get(format!("http://{addr}/api/health"))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(health2["reasoning_effort"], "off");
+
+        server_task.abort();
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[tokio::test]
+    async fn provider_profiles_crud_switch_key_redaction_and_preservation() {
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "clinical_os_profiles_test_{}",
+            uuid::Uuid::new_v4()
+        ));
+        let src_dir = tmp_dir.join("book-src");
+        std::fs::create_dir_all(&src_dir).unwrap();
+        std::fs::write(src_dir.join("note.txt"), "test source").unwrap();
+
+        let env_secret = "sk-dotenv-secret-xyz-456";
+        let env_var_name = "CLINICAL_OS_TEST_PROFILE_ENV_KEY";
+        std::fs::write(tmp_dir.join(".env"), format!("{env_var_name}={env_secret}\n")).unwrap();
+
+        let cfg = AppConfig {
+            provider: ProviderKind::Mock,
+            base_url: ProviderKind::Mock.default_base_url().to_string(),
+            model: "mock".to_string(),
+            data_dir: Some(tmp_dir.clone()),
+            ..test_config()
+        };
+        let state = AppState::new(cfg, ScriptedProvider::new(vec![]));
+        let (addr, server_task) = spawn_test_server(Arc::clone(&state)).await;
+        let client = test_http_client();
+
+        // 1. Initial GET is empty with null active_profile_id.
+        let list0: serde_json::Value = client
+            .get(format!("http://{addr}/api/provider/profiles"))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(list0["ok"], true);
+        assert!(list0["active_profile_id"].is_null());
+        assert_eq!(list0["profiles"].as_array().unwrap().len(), 0);
+
+        // 2a. Non-active PUT with truly NO resolved API key (api_key_source == "none") succeeds,
+        //     and attempting to activate it fails atomically with 400 invalid_config.
+        let put_truly_no_key_res = client
+            .put(format!("http://{addr}/api/provider/profiles/no-key-draft"))
+            .json(&serde_json::json!({
+                "name": "Pending Env Key",
+                "provider": "openai-chat",
+                "base_url": "https://api.example.com/v1",
+                "model": "gpt-pending",
+                "api_key_env": "UNSET_KEY_FOR_PROFILE_TEST"
+            }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(put_truly_no_key_res.status(), StatusCode::OK);
+        let put_truly_no_key: serde_json::Value = put_truly_no_key_res.json().await.unwrap();
+        assert_eq!(put_truly_no_key["profile"]["has_api_key"], false);
+        assert_eq!(put_truly_no_key["profile"]["has_saved_api_key"], false);
+        assert_eq!(put_truly_no_key["profile"]["api_key_source"], "none");
+
+        let act_no_key = client
+            .post(format!(
+                "http://{addr}/api/provider/profiles/no-key-draft/activate"
+            ))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(act_no_key.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(
+            act_no_key.json::<serde_json::Value>().await.unwrap()["code"],
+            "invalid_config"
+        );
+        let health_still_mock: serde_json::Value = client
+            .get(format!("http://{addr}/api/health"))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(health_still_mock["model"], "mock");
+        assert!(health_still_mock.get("active_profile_id").is_none());
+
+        // 2b. Non-active PUT backed by .env API key reports api_key_source == "env" without leaking secret.
+        let put_no_key_res = client
+            .put(format!("http://{addr}/api/provider/profiles/deepseek-main"))
+            .json(&serde_json::json!({
+                "name": "DeepSeek 日常",
+                "provider": "openai-chat",
+                "base_url": "https://api.deepseek.com/v1",
+                "model": "deepseek-chat",
+                "model_display_name": "DeepSeek Chat",
+                "api_key_env": env_var_name,
+                "context_window_tokens": 131072,
+                "max_tokens": 4096,
+                "auto_compact_percent": 75,
+                "input_modalities": ["text"],
+                "reasoning_effort": "medium"
+            }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(put_no_key_res.status(), StatusCode::OK);
+        let put_no_key_text = put_no_key_res.text().await.unwrap();
+        assert!(!put_no_key_text.contains(env_secret));
+        let put_no_key: serde_json::Value = serde_json::from_str(&put_no_key_text).unwrap();
+        assert_eq!(put_no_key["ok"], true);
+        assert_eq!(put_no_key["profile"]["api_key_source"], "env");
+        assert_eq!(put_no_key["profile"]["has_api_key"], true);
+        assert_eq!(put_no_key["profile"]["has_saved_api_key"], false);
+        assert!(put_no_key["active_profile_id"].is_null());
+
+        // 3. Save profile with explicit override key; plaintext must never leak in any response.
+        let saved_secret = "sk-override-secret-alpha-789";
+        let put_key_res = client
+            .put(format!("http://{addr}/api/provider/profiles/deepseek-main"))
+            .json(&serde_json::json!({
+                "name": "DeepSeek 日常",
+                "provider": "openai-chat",
+                "base_url": "https://api.deepseek.com/v1",
+                "model": "deepseek-chat",
+                "api_key_env": "UNSET_KEY_FOR_PROFILE_TEST",
+                "api_key": saved_secret,
+                "max_tokens": 4096,
+                "auto_compact_percent": 75
+            }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(put_key_res.status(), StatusCode::OK);
+        let put_key_text = put_key_res.text().await.unwrap();
+        assert!(!put_key_text.contains(saved_secret));
+        let put_key: serde_json::Value = serde_json::from_str(&put_key_text).unwrap();
+        assert_eq!(put_key["profile"]["api_key_source"], "override");
+        assert_eq!(put_key["profile"]["has_api_key"], true);
+        assert_eq!(put_key["profile"]["has_saved_api_key"], true);
+
+        // 4. Updating without api_key (or empty string) preserves existing saved key.
+        for extra in [serde_json::json!({}), serde_json::json!({"api_key": "   "})] {
+            let mut body = serde_json::json!({
+                "name": "DeepSeek 日常 v2",
+                "provider": "openai-chat",
+                "base_url": "https://api.deepseek.com/v1",
+                "model": "deepseek-chat",
+                "api_key_env": "UNSET_KEY_FOR_PROFILE_TEST",
+                "max_tokens": 8192,
+                "auto_compact_percent": 80
+            });
+            for (k, v) in extra.as_object().unwrap() {
+                body.as_object_mut().unwrap().insert(k.clone(), v.clone());
+            }
+            let txt = client
+                .put(format!("http://{addr}/api/provider/profiles/deepseek-main"))
+                .json(&body)
+                .send()
+                .await
+                .unwrap()
+                .text()
+                .await
+                .unwrap();
+            assert!(!txt.contains(saved_secret));
+            let val: serde_json::Value = serde_json::from_str(&txt).unwrap();
+            assert_eq!(val["profile"]["name"], "DeepSeek 日常 v2");
+            assert_eq!(val["profile"]["has_saved_api_key"], true);
+            assert_eq!(val["profile"]["api_key_source"], "override");
+            let persisted = crate::config::SavedConfig::load(&tmp_dir).unwrap().unwrap();
+            assert_eq!(
+                persisted.provider_profiles["deepseek-main"]
+                    .api_key_override
+                    .as_deref(),
+                Some(saved_secret)
+            );
+        }
+
+        // 5. Activate deepseek-main and verify GET /api/provider/config, /api/health, /api/provider/profiles redact key.
+        let act_res = client
+            .post(format!(
+                "http://{addr}/api/provider/profiles/deepseek-main/activate"
+            ))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(act_res.status(), StatusCode::OK);
+        let act_text = act_res.text().await.unwrap();
+        assert!(!act_text.contains(saved_secret));
+        let act_val: serde_json::Value = serde_json::from_str(&act_text).unwrap();
+        assert_eq!(act_val["active_profile_id"], "deepseek-main");
+        assert_eq!(act_val["provider"], "openai-chat");
+        assert_eq!(act_val["api_key_source"], "override");
+
+        for ep in ["/api/provider/profiles", "/api/provider/config", "/api/health"] {
+            let txt = client
+                .get(format!("http://{addr}{ep}"))
+                .send()
+                .await
+                .unwrap()
+                .text()
+                .await
+                .unwrap();
+            assert!(!txt.contains(saved_secret), "secret leaked on {ep}");
+            let val: serde_json::Value = serde_json::from_str(&txt).unwrap();
+            assert_eq!(val["active_profile_id"], "deepseek-main", "ep={ep}");
+        }
+
+        // 6. Clearing key on active non-loopback profile with unset env fails atomically (400), leaving runtime & disk untouched.
+        let fail_clear_res = client
+            .put(format!("http://{addr}/api/provider/profiles/deepseek-main"))
+            .json(&serde_json::json!({
+                "name": "DeepSeek 日常 v2",
+                "provider": "openai-chat",
+                "base_url": "https://api.deepseek.com/v1",
+                "model": "deepseek-chat",
+                "api_key_env": "UNSET_KEY_FOR_PROFILE_TEST",
+                "clear_api_key": true,
+                "max_tokens": 8192,
+                "auto_compact_percent": 80
+            }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(fail_clear_res.status(), StatusCode::BAD_REQUEST);
+        let fail_clear_json: serde_json::Value = fail_clear_res.json().await.unwrap();
+        assert_eq!(fail_clear_json["code"], "invalid_config");
+        let after_fail_cfg: serde_json::Value = client
+            .get(format!("http://{addr}/api/provider/config"))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(after_fail_cfg["active_profile_id"], "deepseek-main");
+        assert_eq!(after_fail_cfg["api_key_source"], "override");
+
+        // 7. Create & activate mock profile with empty base_url/model defaults.
+        let mock_put: serde_json::Value = client
+            .put(format!("http://{addr}/api/provider/profiles/local-mock"))
+            .json(&serde_json::json!({
+                "name": "Local Mock",
+                "provider": "mock",
+                "base_url": "",
+                "model": "",
+                "reasoning_effort": "high",
+                "activate": true
+            }))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(mock_put["ok"], true);
+        assert_eq!(mock_put["active_profile_id"], "local-mock");
+        assert_eq!(mock_put["provider_config"]["model"], "mock");
+        assert_eq!(mock_put["provider_config"]["reasoning_effort"], "high");
+
+        // 8. Updating currently active profile refreshes runtime + disk automatically.
+        let mock_upd: serde_json::Value = client
+            .put(format!("http://{addr}/api/provider/profiles/local-mock"))
+            .json(&serde_json::json!({
+                "name": "Local Mock Updated",
+                "provider": "mock",
+                "base_url": "",
+                "model": "",
+                "model_display_name": "Mock V2",
+                "reasoning_effort": "low"
+            }))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(mock_upd["provider_config"]["model_display_name"], "Mock V2");
+        assert_eq!(mock_upd["provider_config"]["reasoning_effort"], "low");
+
+        // 9. Now deepseek-main is inactive, so clear_api_key succeeds and falls back to env / none.
+        let cleared: serde_json::Value = client
+            .put(format!("http://{addr}/api/provider/profiles/deepseek-main"))
+            .json(&serde_json::json!({
+                "name": "DeepSeek Env",
+                "provider": "openai-chat",
+                "base_url": "https://api.deepseek.com/v1",
+                "model": "deepseek-chat",
+                "api_key_env": env_var_name,
+                "clear_api_key": true
+            }))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(cleared["profile"]["has_saved_api_key"], false);
+        assert_eq!(cleared["profile"]["has_api_key"], true);
+        assert_eq!(cleared["profile"]["api_key_source"], "env");
+
+        // 10. Source mount add/remove preserves provider_profiles & active_profile_id.
+        let add_mount = client
+            .post(format!("http://{addr}/api/sources/mounts"))
+            .json(&serde_json::json!({ "path": src_dir, "alias": "book" }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(add_mount.status(), StatusCode::CREATED);
+        let del_mount = client
+            .delete(format!("http://{addr}/api/sources/mounts/book"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(del_mount.status(), StatusCode::OK);
+        let saved_after_mounts = crate::config::SavedConfig::load(&tmp_dir).unwrap().unwrap();
+        assert_eq!(
+            saved_after_mounts.active_provider_profile.as_deref(),
+            Some("local-mock")
+        );
+        assert_eq!(saved_after_mounts.provider_profiles.len(), 3);
+
+        // 11. Failing activate on invalid new profile leaves runtime & disk untouched.
+        let bad_act_res = client
+            .put(format!("http://{addr}/api/provider/profiles/bad-active"))
+            .json(&serde_json::json!({
+                "name": "Bad Active",
+                "provider": "openai-chat",
+                "base_url": "https://api.example.com/v1",
+                "model": "gpt-x",
+                "api_key_env": "UNSET_KEY_FOR_PROFILE_TEST",
+                "activate": true
+            }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(bad_act_res.status(), StatusCode::BAD_REQUEST);
+        let saved_after_bad = crate::config::SavedConfig::load(&tmp_dir).unwrap().unwrap();
+        assert!(!saved_after_bad.provider_profiles.contains_key("bad-active"));
+        assert_eq!(
+            saved_after_bad.active_provider_profile.as_deref(),
+            Some("local-mock")
+        );
+
+        // 12. Direct POST /api/provider/config preserves provider_profiles & clears active_profile_id.
+        let adhoc_res: serde_json::Value = client
+            .post(format!("http://{addr}/api/provider/config"))
+            .json(&serde_json::json!({
+                "provider": "mock",
+                "base_url": "https://api.deepseek.com/v1",
+                "model": "mock-adhoc",
+                "max_tokens": 4096,
+                "auto_compact_percent": 80,
+                "input_modalities": []
+            }))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert!(adhoc_res.get("active_profile_id").is_none());
+        let saved_after_adhoc = crate::config::SavedConfig::load(&tmp_dir).unwrap().unwrap();
+        assert_eq!(saved_after_adhoc.active_provider_profile, None);
+        assert_eq!(saved_after_adhoc.provider_profiles.len(), 3);
+
+        // 13a. Re-activate local-mock, then DELETE an inactive profile -> active_profile_id stays intact.
+        let react_res = client
+            .post(format!(
+                "http://{addr}/api/provider/profiles/local-mock/activate"
+            ))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(react_res.status(), StatusCode::OK);
+        let del_inactive: serde_json::Value = client
+            .delete(format!("http://{addr}/api/provider/profiles/no-key-draft"))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(del_inactive["ok"], true);
+        assert_eq!(del_inactive["deleted"], true);
+        assert_eq!(del_inactive["active_profile_id"], "local-mock");
+
+        // 13b. DELETE currently active profile -> clears active_profile_id while keeping runtime config usable.
+        let del_res: serde_json::Value = client
+            .delete(format!("http://{addr}/api/provider/profiles/local-mock"))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(del_res["ok"], true);
+        assert_eq!(del_res["profile_id"], "local-mock");
+        assert_eq!(del_res["deleted"], true);
+        assert!(del_res["active_profile_id"].is_null());
+
+        let health_after_del: serde_json::Value = client
+            .get(format!("http://{addr}/api/health"))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(health_after_del["ok"], true);
+        assert_eq!(health_after_del["model"], "mock");
+        assert!(health_after_del.get("active_profile_id").is_none());
+
+        // 14. Missing profile on activate / delete -> 404 profile_not_found.
+        let act_404 = client
+            .post(format!(
+                "http://{addr}/api/provider/profiles/missing/activate"
+            ))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(act_404.status(), StatusCode::NOT_FOUND);
+        assert_eq!(
+            act_404.json::<serde_json::Value>().await.unwrap()["code"],
+            "profile_not_found"
+        );
+        let del_404 = client
+            .delete(format!("http://{addr}/api/provider/profiles/missing"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(del_404.status(), StatusCode::NOT_FOUND);
+        assert_eq!(
+            del_404.json::<serde_json::Value>().await.unwrap()["code"],
+            "profile_not_found"
+        );
+
+        server_task.abort();
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[tokio::test]
+    async fn provider_profiles_validation_and_missing_data_dir_errors() {
+        // Without data_dir -> 503 data_dir_not_configured.
+        let state_no_dir = AppState::new(test_config(), ScriptedProvider::new(vec![]));
+        let (addr0, task0) = spawn_test_server(Arc::clone(&state_no_dir)).await;
+        let client = test_http_client();
+
+        let put_503 = client
+            .put(format!("http://{addr0}/api/provider/profiles/p1"))
+            .json(&serde_json::json!({
+                "name": "P1",
+                "provider": "mock",
+                "base_url": "",
+                "model": ""
+            }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(put_503.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            put_503.json::<serde_json::Value>().await.unwrap()["code"],
+            "data_dir_not_configured"
+        );
+        let act_503 = client
+            .post(format!("http://{addr0}/api/provider/profiles/p1/activate"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(act_503.status(), StatusCode::SERVICE_UNAVAILABLE);
+        let del_503 = client
+            .delete(format!("http://{addr0}/api/provider/profiles/p1"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(del_503.status(), StatusCode::SERVICE_UNAVAILABLE);
+        task0.abort();
+
+        // With data_dir -> 400 validation codes.
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "clinical_os_profiles_val_test_{}",
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&tmp_dir).unwrap();
+        let cfg = AppConfig {
+            data_dir: Some(tmp_dir.clone()),
+            ..test_config()
+        };
+        let state = AppState::new(cfg, ScriptedProvider::new(vec![]));
+        let (addr, task) = spawn_test_server(Arc::clone(&state)).await;
+
+        let cases = [
+            (
+                "bad.id",
+                serde_json::json!({"name": "X", "provider": "mock", "base_url": "", "model": ""}),
+                "invalid_profile_id",
+            ),
+            (
+                "valid-1",
+                serde_json::json!({"name": "   ", "provider": "mock", "base_url": "", "model": ""}),
+                "invalid_profile_name",
+            ),
+            (
+                "valid-1",
+                serde_json::json!({"name": "X", "provider": "mock", "base_url": "", "model": "", "max_tokens": 0}),
+                "invalid_max_tokens",
+            ),
+            (
+                "valid-1",
+                serde_json::json!({"name": "X", "provider": "mock", "base_url": "", "model": "", "auto_compact_percent": 5}),
+                "invalid_auto_compact_percent",
+            ),
+            (
+                "valid-1",
+                serde_json::json!({"name": "X", "provider": "mock", "base_url": "", "model": "", "context_window_tokens": 512}),
+                "invalid_context_window",
+            ),
+            (
+                "valid-1",
+                serde_json::json!({"name": "X", "provider": "openai-chat", "base_url": "https://api.deepseek.com/v1", "model": ""}),
+                "invalid_config",
+            ),
+        ];
+
+        for (id, body, expected_code) in cases {
+            let res = client
+                .put(format!("http://{addr}/api/provider/profiles/{id}"))
+                .json(&body)
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(res.status(), StatusCode::BAD_REQUEST, "id={id} code={expected_code}");
+            assert_eq!(
+                res.json::<serde_json::Value>().await.unwrap()["code"],
+                expected_code
+            );
+        }
+
+        task.abort();
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[tokio::test]
+    async fn non_active_profile_ops_preserve_disk_top_level_under_cli_override() {
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "clinical_os_profiles_cli_override_{}",
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&tmp_dir).unwrap();
+
+        let disk_secret = "sk-disk-real-top-level-key";
+        let mut profiles = std::collections::BTreeMap::new();
+        profiles.insert(
+            "deepseek-main".to_string(),
+            crate::config::SavedProviderProfile {
+                name: "DeepSeek".to_string(),
+                provider: ProviderKind::OpenAiChat,
+                base_url: "https://api.deepseek.com/v1".to_string(),
+                model: "deepseek-chat".to_string(),
+                model_display_name: None,
+                api_key_env: "DEEPSEEK_API_KEY".to_string(),
+                api_key_override: Some(disk_secret.to_string()),
+                context_window_tokens: Some(131072),
+                max_tokens: 8192,
+                auto_compact_percent: 80,
+                input_modalities: vec!["text".to_string()],
+                reasoning_effort: None,
+            },
+        );
+        profiles.insert(
+            "obsolete".to_string(),
+            crate::config::SavedProviderProfile {
+                name: "Old".to_string(),
+                provider: ProviderKind::Mock,
+                base_url: ProviderKind::Mock.default_base_url().to_string(),
+                model: "mock".to_string(),
+                model_display_name: None,
+                api_key_env: String::new(),
+                api_key_override: None,
+                context_window_tokens: None,
+                max_tokens: 4096,
+                auto_compact_percent: 80,
+                input_modalities: Vec::new(),
+                reasoning_effort: None,
+            },
+        );
+        let initial_disk = crate::config::SavedConfig {
+            provider: ProviderKind::OpenAiChat,
+            base_url: "https://api.deepseek.com/v1".to_string(),
+            model: "deepseek-chat".to_string(),
+            model_display_name: None,
+            api_key_env: "DEEPSEEK_API_KEY".to_string(),
+            api_key_override: Some(disk_secret.to_string()),
+            context_window_tokens: Some(131072),
+            max_tokens: 8192,
+            auto_compact_percent: 80,
+            input_modalities: vec!["text".to_string()],
+            sources: std::collections::BTreeMap::new(),
+            show_thinking: None,
+            reasoning_effort: None,
+            model_profiles: std::collections::BTreeMap::new(),
+            provider_profiles: profiles.clone(),
+            active_provider_profile: Some("deepseek-main".to_string()),
+        };
+        initial_disk.save(&tmp_dir).unwrap();
+
+        // Simulate temporary CLI `--provider mock` override (Explicit config_source).
+        let cfg = AppConfig {
+            provider: ProviderKind::Mock,
+            config_source: crate::config::ConfigSource::Explicit,
+            base_url: ProviderKind::Mock.default_base_url().to_string(),
+            model: "mock".to_string(),
+            data_dir: Some(tmp_dir.clone()),
+            provider_profiles: profiles,
+            active_provider_profile: None,
+            ..test_config()
+        };
+        let state = AppState::new(cfg, ScriptedProvider::new(vec![]));
+        let (addr, task) = spawn_test_server(Arc::clone(&state)).await;
+        let client = test_http_client();
+
+        // Non-active PUT & DELETE of another profile must NOT clobber disk top-level config or disk active profile.
+        let put_res = client
+            .put(format!("http://{addr}/api/provider/profiles/claude-draft"))
+            .json(&serde_json::json!({
+                "name": "Claude Draft",
+                "provider": "anthropic-messages",
+                "base_url": "https://api.anthropic.com",
+                "model": "claude-sonnet-4-5"
+            }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(put_res.status(), StatusCode::OK);
+
+        let del_res = client
+            .delete(format!("http://{addr}/api/provider/profiles/obsolete"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(del_res.status(), StatusCode::OK);
+
+        let after_disk = crate::config::SavedConfig::load(&tmp_dir).unwrap().unwrap();
+        assert_eq!(after_disk.provider, ProviderKind::OpenAiChat);
+        assert_eq!(after_disk.model, "deepseek-chat");
+        assert_eq!(after_disk.api_key_override.as_deref(), Some(disk_secret));
+        assert_eq!(
+            after_disk.active_provider_profile.as_deref(),
+            Some("deepseek-main")
+        );
+        assert!(after_disk.provider_profiles.contains_key("claude-draft"));
+        assert!(!after_disk.provider_profiles.contains_key("obsolete"));
+
+        task.abort();
         let _ = std::fs::remove_dir_all(&tmp_dir);
     }
 }

@@ -5,7 +5,7 @@ use futures::future::BoxFuture;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
-use crate::config::{AppConfig, ProviderKind};
+use crate::config::{AppConfig, ProviderKind, ReasoningEffort};
 use crate::protocol::{ChatMessage, FinishReason, StreamEvent, TokenUsage, ToolCall};
 use crate::tools::ToolDefinitionSpec;
 
@@ -104,11 +104,13 @@ pub fn build_provider_from_config(config: &AppConfig) -> Result<Arc<dyn Provider
     }
 }
 
-/// Optional per-request provider hints (e.g. prompt cache routing key and attachment directory).
+/// Optional per-request provider hints (e.g. prompt cache routing key, attachment directory,
+/// and optional reasoning effort level).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ChatRequestOptions {
     pub cache_key: Option<String>,
     pub attachments_dir: Option<PathBuf>,
+    pub reasoning_effort: Option<ReasoningEffort>,
 }
 
 /// Abstraction over an LLM streaming backend (`mock`, `openai-chat`,

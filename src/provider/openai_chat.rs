@@ -169,6 +169,9 @@ impl Provider for OpenAiChatProvider {
                 } else {
                     tool_choice.as_deref()
                 },
+                reasoning_effort: options
+                    .reasoning_effort
+                    .map(|effort| effort.openai_wire_value()),
             };
 
             let resp = match send_with_pre_delta_retry(
@@ -222,6 +225,8 @@ struct ChatCompletionRequest<'a> {
     tools: Option<&'a [ToolDefinitionSpec]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     tool_choice: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reasoning_effort: Option<&'static str>,
 }
 
 fn map_messages_to_openai_chat(
@@ -1324,5 +1329,67 @@ mod tests {
             .unwrap();
         let _ = tokio::time::timeout(Duration::from_millis(300), dropped_rx).await;
         server.abort();
+    }
+
+    #[tokio::test]
+    async fn reasoning_effort_maps_to_top_level_field_or_omits() {
+        use crate::config::ReasoningEffort;
+        use std::sync::{Arc, Mutex};
+
+        async fn capture(effort: Option<ReasoningEffort>) -> Value {
+            let captured = Arc::new(Mutex::new(None::<Value>));
+            let captured_srv = Arc::clone(&captured);
+            let (url, server) = spawn_mock_openai(move |_headers, body: Bytes| {
+                let captured_srv = Arc::clone(&captured_srv);
+                async move {
+                    let parsed: Value = serde_json::from_slice(&body).unwrap();
+                    *captured_srv.lock().unwrap() = Some(parsed);
+                    (
+                        [(header::CONTENT_TYPE, "text/event-stream")],
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n",
+                    )
+                        .into_response()
+                }
+            })
+            .await;
+
+            let cfg = AppConfig {
+                provider: crate::config::ProviderKind::OpenAiChat,
+                base_url: url,
+                model: "test-chat".to_string(),
+                api_key: Some("test-key".to_string()),
+                idle_timeout: Duration::from_secs(10),
+                ..AppConfig::default()
+            };
+            let provider = OpenAiChatProvider::from_config(&cfg).unwrap();
+            let (tx, mut rx) = mpsc::channel(16);
+            let opts = ChatRequestOptions {
+                reasoning_effort: effort,
+                ..ChatRequestOptions::default()
+            };
+            provider
+                .stream_chat_with_options(
+                    vec![ChatMessage::user("hi")],
+                    Vec::new(),
+                    None,
+                    opts,
+                    tx,
+                    CancellationToken::new(),
+                )
+                .await;
+            while rx.recv().await.is_some() {}
+            server.abort();
+            let body = captured.lock().unwrap().take().expect("captured body");
+            body
+        }
+
+        assert!(capture(None).await.get("reasoning_effort").is_none());
+        assert_eq!(capture(Some(ReasoningEffort::Off)).await["reasoning_effort"], "none");
+        assert_eq!(capture(Some(ReasoningEffort::Low)).await["reasoning_effort"], "low");
+        assert_eq!(
+            capture(Some(ReasoningEffort::Medium)).await["reasoning_effort"],
+            "medium"
+        );
+        assert_eq!(capture(Some(ReasoningEffort::High)).await["reasoning_effort"], "high");
     }
 }

@@ -12,7 +12,7 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use crate::attachments::{collect_inline_images, resolve_user_message_attachments};
-use crate::config::AppConfig;
+use crate::config::{AppConfig, ReasoningEffort};
 use crate::protocol::{
     ChatMessage, Role, StreamEvent, TokenUsage, ToolCall, ToolCallFunction,
 };
@@ -160,6 +160,7 @@ impl Provider for OpenAiResponsesProvider {
                     tool_choice.as_deref()
                 },
                 prompt_cache_key: cache_key,
+                reasoning: options.reasoning_effort.map(ResponsesReasoning::from),
             };
 
             let Some(resp) = send_with_pre_delta_retry(
@@ -185,6 +186,19 @@ impl Provider for OpenAiResponsesProvider {
 }
 
 #[derive(Serialize)]
+struct ResponsesReasoning {
+    effort: &'static str,
+}
+
+impl From<ReasoningEffort> for ResponsesReasoning {
+    fn from(effort: ReasoningEffort) -> Self {
+        Self {
+            effort: effort.openai_wire_value(),
+        }
+    }
+}
+
+#[derive(Serialize)]
 struct ResponsesRequest<'a> {
     model: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -197,6 +211,8 @@ struct ResponsesRequest<'a> {
     tool_choice: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     prompt_cache_key: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reasoning: Option<ResponsesReasoning>,
 }
 
 #[derive(Serialize)]
@@ -728,5 +744,89 @@ fn parse_responses_usage(val: &Value) -> Option<TokenUsage> {
         None
     } else {
         Some(usage)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::{http::header, response::IntoResponse, routing::post, Json, Router};
+    use std::sync::{Arc, Mutex};
+    use tokio::net::TcpListener;
+
+    async fn capture_request_body(effort: Option<ReasoningEffort>) -> Value {
+        let captured = Arc::new(Mutex::new(None::<Value>));
+        let captured_srv = Arc::clone(&captured);
+        let app = Router::new().route(
+            "/responses",
+            post(move |Json(body): Json<Value>| {
+                let captured_srv = Arc::clone(&captured_srv);
+                async move {
+                    *captured_srv.lock().unwrap() = Some(body);
+                    (
+                        [(header::CONTENT_TYPE, "text/event-stream")],
+                        "data: {\"type\":\"response.completed\",\"response\":{}}\n\n",
+                    )
+                        .into_response()
+                }
+            }),
+        );
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let srv = tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+
+        let cfg = AppConfig {
+            provider: crate::config::ProviderKind::OpenAiResponses,
+            base_url: format!("http://{addr}"),
+            model: "test-responses".to_string(),
+            api_key: Some("test-key".to_string()),
+            idle_timeout: Duration::from_secs(10),
+            ..AppConfig::default()
+        };
+        let provider = OpenAiResponsesProvider::from_config(&cfg).unwrap();
+        let (tx, mut rx) = mpsc::channel(16);
+        let opts = ChatRequestOptions {
+            reasoning_effort: effort,
+            ..ChatRequestOptions::default()
+        };
+        provider
+            .stream_chat_with_options(
+                vec![ChatMessage::user("hi")],
+                Vec::new(),
+                None,
+                opts,
+                tx,
+                CancellationToken::new(),
+            )
+            .await;
+        while rx.recv().await.is_some() {}
+        srv.abort();
+        let body = captured.lock().unwrap().take().expect("captured body");
+        body
+    }
+
+    #[tokio::test]
+    async fn reasoning_effort_maps_to_responses_reasoning_object_or_omits() {
+        let none_body = capture_request_body(None).await;
+        assert!(none_body.get("reasoning").is_none());
+
+        assert_eq!(
+            capture_request_body(Some(ReasoningEffort::Off)).await["reasoning"],
+            json!({ "effort": "none" })
+        );
+        assert_eq!(
+            capture_request_body(Some(ReasoningEffort::Low)).await["reasoning"],
+            json!({ "effort": "low" })
+        );
+        assert_eq!(
+            capture_request_body(Some(ReasoningEffort::Medium)).await["reasoning"],
+            json!({ "effort": "medium" })
+        );
+        assert_eq!(
+            capture_request_body(Some(ReasoningEffort::High)).await["reasoning"],
+            json!({ "effort": "high" })
+        );
     }
 }

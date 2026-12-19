@@ -2039,6 +2039,7 @@ fn prompt_provider_setup(
         max_tokens: base.max_tokens,
         auto_compact_percent: base.auto_compact_percent,
         input_modalities: if same { base.input_modalities.clone() } else { Vec::new() },
+        reasoning_effort: base.reasoning_effort,
     };
     Some(ProviderModelSetupInput { update, apply_probe_context_window: true })
 }
@@ -2150,6 +2151,7 @@ pub async fn run_startup_model_setup(
                 max_tokens: cfg.max_tokens,
                 auto_compact_percent: cfg.auto_compact_percent,
                 input_modalities: Vec::new(),
+                reasoning_effort: cfg.reasoning_effort,
             };
             let Some(setup) = prompt_provider_setup(rl, &base) else {
                 return;
@@ -2908,6 +2910,7 @@ mod tests {
                 session_id: Some(state.session_id.clone()),
                 enable_tools: Some(true),
                 attachments: Vec::new(),
+                reasoning_effort: None,
             })
             .unwrap();
         while started.rx.recv().await.is_some() {}

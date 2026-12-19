@@ -692,6 +692,7 @@ async fn run_headless_with_engine(args: CliArgs, engine: Arc<ClinicalEngine>) ->
         session_id: resolved_session_id,
         enable_tools: None,
         attachments: Vec::new(),
+        reasoning_effort: None,
     };
 
     let mut started = match engine.start_chat_turn(input) {

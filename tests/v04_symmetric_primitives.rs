@@ -1511,6 +1511,7 @@ async fn model_deleting_active_branch_rebinds_turn_session_to_main_and_rejects_l
             session_id: Some("sess-delete".to_string()),
             enable_tools: None,
             attachments: vec![],
+            reasoning_effort: None,
         })
         .unwrap();
     let mut final_text = String::new();

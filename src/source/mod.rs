@@ -334,9 +334,19 @@ impl SourceRoot {
             }
         }
 
-        let actual_end = lines.last().map(|l| l.line_number).unwrap_or(requested_end);
-        let truncated = start <= total_lines && actual_end < requested_end;
-        let hint = if truncated {
+        let out_of_range = start > total_lines;
+        let actual_end = if out_of_range {
+            0
+        } else {
+            lines.last().map(|l| l.line_number).unwrap_or(requested_end)
+        };
+        let truncated = !out_of_range && actual_end < requested_end;
+        let hint = if out_of_range {
+            Some(format!(
+                "文件 '{}' 共 {} 行，请求的 start_line={} 超出文件末尾，请将行号调整到 1..={}",
+                file.rel_path, total_lines, start, total_lines
+            ))
+        } else if truncated {
             Some(format!(
                 "文件 '{}' 共 {} 行，本次仅返回 {}..{} 行；请调用 read_source(rel_path=\"{}\", start_line={}) 续读",
                 file.rel_path,
@@ -834,5 +844,30 @@ mod tests {
 
         let _ = fs::remove_dir_all(&dir_a);
         let _ = fs::remove_dir_all(&dir_b);
+    }
+
+    #[test]
+    fn read_lines_out_of_range_returns_zero_end_line_and_hint() {
+        let dir = temp_dir("out_of_range");
+        fs::write(dir.join("notes.md"), "第一行\n第二行\n第三行").unwrap();
+
+        let root = SourceRoot::new(&dir).unwrap();
+        for end_line in [None, Some(20)] {
+            let res = root.read_lines("notes.md", Some(10), end_line).unwrap();
+            assert_eq!(res.total_lines, 3);
+            assert_eq!(res.start_line, 10);
+            assert_eq!(res.end_line, 0);
+            assert!(res.lines.is_empty());
+            assert!(!res.truncated);
+            let hint = res
+                .hint
+                .as_deref()
+                .expect("out-of-range read_lines must include hint");
+            assert!(hint.contains("共 3 行"));
+            assert!(hint.contains("start_line=10"));
+            assert!(hint.contains("1..=3"));
+        }
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

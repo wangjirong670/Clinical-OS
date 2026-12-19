@@ -765,6 +765,7 @@ async fn run_repl_turn(prompt: &str, state: &mut ReplState) {
         session_id: Some(state.session_id.clone()),
         enable_tools: None,
         attachments: pending_to_turn_inputs(&staged),
+        reasoning_effort: None,
     };
 
     let mut started = match state.engine.start_chat_turn(input) {

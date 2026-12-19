@@ -431,6 +431,7 @@ enum CaseReadAction {
     ListFiles,
     ReadFile,
     MainHistory,
+    Timeline,
     CommitDiff,
     Search,
     BranchDiff,
@@ -489,7 +490,7 @@ impl Tool for CaseReadTool {
     }
 
     fn description(&self) -> &str {
-        "只读查询病例仓：列出 main 或当前工作分支文件、读取文件或全文检索、查看 main 第一父链过账历史（含会计三分法 Trailers）、查看提交差异、查看当前工作分支相对 main 的差异与提案状态，或读取提交上的验真备注。"
+        "只读查询病例仓：列出 main 或当前工作分支文件、读取文件或全文检索、查看 main 第一父链过账历史（含会计三分法 Trailers）、投影 main 只读临床时间线（按 Occurred-At 升序含 effective/corrected_by 标记）、查看提交差异、查看当前工作分支相对 main 的差异与提案状态，或读取提交上的验真备注。"
     }
 
     fn access(&self) -> ToolAccess {
@@ -502,7 +503,7 @@ impl Tool for CaseReadTool {
             "properties": {
                 "action": {
                     "type": "string",
-                    "enum": ["list_files", "read_file", "main_history", "commit_diff", "search", "branch_diff", "read_verify_note"]
+                    "enum": ["list_files", "read_file", "main_history", "timeline", "commit_diff", "search", "branch_diff", "read_verify_note"]
                 },
                 "target": {
                     "type": "string",
@@ -609,6 +610,13 @@ impl Tool for CaseReadTool {
                         Err(e) => ToolOutput::err(format!("读取 main 第一父链历史失败: {e}")),
                     }
                 }
+                CaseReadAction::Timeline => match case_repo.timeline() {
+                    Ok(entries) => ToolOutput::ok_json(json!({
+                        "case_id": case_repo.case_id().to_string(),
+                        "entries": entries,
+                    })),
+                    Err(e) => ToolOutput::err(format!("读取临床时间线失败: {e}")),
+                },
                 CaseReadAction::CommitDiff => {
                     let Some(oid_str) = parsed.commit_oid.as_deref() else {
                         return ToolOutput::err("commit_diff 需要提供 commit_oid 参数");
@@ -1342,13 +1350,20 @@ fn build_bounded_case_read_output(
         }
     }
 
-    let actual_end = if selected.is_empty() {
+    let out_of_range = start > total_lines;
+    let actual_end = if out_of_range {
+        0
+    } else if selected.is_empty() {
         requested_end
     } else {
         start + selected.len() - 1
     };
-    let truncated = start <= total_lines && actual_end < requested_end;
-    let hint = if truncated {
+    let truncated = !out_of_range && actual_end < requested_end;
+    let hint = if out_of_range {
+        Some(format!(
+            "文件 '{path}' 共 {total_lines} 行，请求的 start_line={start} 超出文件末尾，请将行号调整到 1..={total_lines}"
+        ))
+    } else if truncated {
         Some(format!(
             "文件 '{path}' 共 {total_lines} 行，本次仅返回 {start}..{actual_end} 行；请调用 case_read(action=\"read_file\", path=\"{path}\", start_line={}) 续读",
             actual_end + 1
@@ -1583,5 +1598,171 @@ impl Tool for CaseEditTool {
             }
             ToolOutput::ok_json(out)
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ledger::ConfirmMergeRequest;
+
+    fn temp_dir(name: &str) -> std::path::PathBuf {
+        let p = std::env::temp_dir().join(format!(
+            "clinical-os-case-tools-{name}-{}",
+            uuid::Uuid::new_v4()
+        ));
+        fs::create_dir_all(&p).unwrap();
+        p
+    }
+
+    #[tokio::test]
+    async fn case_read_timeline_orders_by_occurred_at_and_marks_corrections() {
+        let dir = temp_dir("timeline");
+        let repo = CaseRepo::init(&dir).unwrap();
+        let evaluator = CompositeCheckEvaluator::new(None);
+
+        let main0 = repo.main_head_oid().unwrap();
+        let b1 = repo.create_branch("visit-late", main0).unwrap();
+        let h1 = b1
+            .write_file(main0, "visit_late.md", "业务时间较晚的记录\n", "draft late")
+            .unwrap();
+        let m1 = repo
+            .main_gate()
+            .confirm_and_merge(
+                ConfirmMergeRequest::new(
+                    "visit-late",
+                    h1,
+                    main0,
+                    ClinicalKind::Visit,
+                    "2026-12-18T10:00:00Z",
+                    "tester",
+                    "sess-tl",
+                    "较晚业务时间就诊",
+                ),
+                &evaluator,
+                None,
+            )
+            .unwrap();
+
+        let main1 = repo.main_head_oid().unwrap();
+        let b2 = repo.create_branch("visit-early", main1).unwrap();
+        let h2 = b2
+            .write_file(main1, "visit_early.md", "业务时间较早的记录\n", "draft early")
+            .unwrap();
+        let m2 = repo
+            .main_gate()
+            .confirm_and_merge(
+                ConfirmMergeRequest::new(
+                    "visit-early",
+                    h2,
+                    main1,
+                    ClinicalKind::Visit,
+                    "2026-12-16T09:00:00Z",
+                    "tester",
+                    "sess-tl",
+                    "较早业务时间就诊",
+                ),
+                &evaluator,
+                None,
+            )
+            .unwrap();
+
+        let main2 = repo.main_head_oid().unwrap();
+        let b3 = repo.create_branch("corr-early", main2).unwrap();
+        let h3 = b3
+            .write_file(
+                main2,
+                "visit_early_corr.md",
+                "冲正较早业务时间记录\n",
+                "draft correction",
+            )
+            .unwrap();
+        let mut corr_req = ConfirmMergeRequest::new(
+            "corr-early",
+            h3,
+            main2,
+            ClinicalKind::Correction,
+            "2026-12-19T08:00:00Z",
+            "tester",
+            "sess-tl",
+            "冲正较早记录",
+        );
+        corr_req.corrects_commit = Some(m2.merge_commit_oid.clone());
+        let m3 = repo
+            .main_gate()
+            .confirm_and_merge(corr_req, &evaluator, None)
+            .unwrap();
+
+        let ctx = ToolContext {
+            case_repo: Some(repo.clone()),
+            ..ToolContext::default()
+        };
+        let tool = CaseReadTool;
+        assert_eq!(tool.access(), ToolAccess::ReadOnly);
+
+        let out = tool
+            .execute(json!({ "action": "timeline", "limit": 1 }), &ctx)
+            .await;
+        assert!(!out.is_error, "unexpected error: {}", out.content);
+        let v: Value = serde_json::from_str(&out.content).unwrap();
+        assert_eq!(v["case_id"], repo.case_id().to_string());
+        let entries = v["entries"].as_array().unwrap();
+        assert_eq!(entries.len(), 3);
+
+        assert_eq!(entries[0]["commit_oid"], m2.merge_commit_oid);
+        assert_eq!(entries[0]["effective"], false);
+        assert_eq!(entries[0]["corrected_by"], json!([m3.merge_commit_oid]));
+
+        assert_eq!(entries[1]["commit_oid"], m1.merge_commit_oid);
+        assert_eq!(entries[1]["effective"], true);
+        assert_eq!(entries[1]["corrected_by"], json!([]));
+
+        assert_eq!(entries[2]["commit_oid"], m3.merge_commit_oid);
+        assert_eq!(entries[2]["kind"], "correction");
+        assert_eq!(entries[2]["corrects_commit"], m2.merge_commit_oid);
+        assert_eq!(entries[2]["effective"], true);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn case_read_read_file_out_of_range_returns_zero_end_line_and_hint() {
+        let dir = temp_dir("read_file_oor");
+        let repo = CaseRepo::init(&dir).unwrap();
+        let main0 = repo.main_head_oid().unwrap();
+        let branch = repo.create_branch("visit-oor", main0).unwrap();
+        branch
+            .write_file(main0, "notes.md", "第一行\n第二行\n第三行\n", "seed notes")
+            .unwrap();
+
+        let ctx = ToolContext {
+            case_repo: Some(repo),
+            branch: Some(branch),
+            ..ToolContext::default()
+        };
+        let tool = CaseReadTool;
+
+        for args in [
+            json!({ "action": "read_file", "path": "notes.md", "start_line": 10 }),
+            json!({ "action": "read_file", "path": "notes.md", "start_line": 10, "end_line": 20 }),
+        ] {
+            let out = tool.execute(args, &ctx).await;
+            assert!(!out.is_error, "unexpected error: {}", out.content);
+            let v: Value = serde_json::from_str(&out.content).unwrap();
+            assert_eq!(v["path"], "notes.md");
+            assert_eq!(v["content"], "");
+            assert_eq!(v["total_lines"], 3);
+            assert_eq!(v["start_line"], 10);
+            assert_eq!(v["end_line"], 0);
+            assert_eq!(v["truncated"], false);
+            let hint = v["hint"]
+                .as_str()
+                .expect("out-of-range read_file must include hint");
+            assert!(hint.contains("共 3 行"));
+            assert!(hint.contains("start_line=10"));
+            assert!(hint.contains("1..=3"));
+        }
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

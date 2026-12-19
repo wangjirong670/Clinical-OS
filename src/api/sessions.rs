@@ -68,6 +68,26 @@ pub async fn restore_session_transcript(
     }
 }
 
+/// Delete an out-of-repo JSONL session transcript and clear its in-memory slot.
+pub async fn delete_session(
+    State(state): State<Arc<AppState>>,
+    AxumPath(session_id): AxumPath<String>,
+    Query(q): Query<SessionListQuery>,
+) -> Response {
+    match state
+        .engine
+        .delete_session(q.case_id.as_deref(), q.branch.as_deref(), &session_id)
+    {
+        Ok(()) => Json(json!({
+            "ok": true,
+            "session_id": session_id,
+            "deleted": true,
+        }))
+        .into_response(),
+        Err(err) => map_engine_error(err),
+    }
+}
+
 #[derive(Debug, Deserialize, Default)]
 pub struct CompactSessionRequest {
     #[serde(default)]

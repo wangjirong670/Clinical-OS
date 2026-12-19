@@ -252,23 +252,7 @@ pub fn render_branch_files(snap: &BranchFilesSnapshot, p: &AnsiPalette) -> Strin
     out.join("\n")
 }
 
-/// Render a `main` files snapshot as one deterministic Markdown document.
-/// Files are ordered by path; each body is kept verbatim under its own heading.
-pub fn render_main_export(snapshot: &BranchFilesSnapshot) -> String {
-    let mut files: Vec<_> = snapshot.files.iter().collect();
-    files.sort_by(|a, b| a.path.cmp(&b.path));
-    let mut out = String::from("# Clinical-OS · main\n");
-    for file in files {
-        out.push_str("\n---\n\n## ");
-        out.push_str(&file.path);
-        out.push_str("\n\n");
-        out.push_str(&file.content);
-        if !file.content.ends_with('\n') {
-            out.push('\n');
-        }
-    }
-    out
-}
+pub use crate::engine::render_main_export;
 
 pub fn render_main_history(history: &[MainCommitSummary], p: &AnsiPalette) -> String {
     if history.is_empty() {

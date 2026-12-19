@@ -430,6 +430,7 @@ async fn three_standard_protocols_emit_user_and_tool_multimodal_payloads() {
     let opts = ChatRequestOptions {
         cache_key: None,
         attachments_dir: Some(store.dir().to_path_buf()),
+        reasoning_effort: None,
     };
 
     // 1. OpenAI Chat Completions
@@ -1165,6 +1166,7 @@ async fn folder_and_file_attachments_link_with_v03c_plugin_author_import_source_
             ChatRequestOptions {
                 cache_key: None,
                 attachments_dir: Some(att_store.dir().to_path_buf()),
+                reasoning_effort: None,
             },
             tx,
             CancellationToken::new(),

@@ -257,6 +257,27 @@ impl TranscriptStore {
         load_jsonl_file_bounded(&path, MAX_RECORD_BYTES)
     }
 
+    /// Delete one session JSONL file under the per-session mutex.
+    /// Returns `Ok(true)` if removed, or `Ok(false)` if the file did not exist.
+    pub fn delete_session(
+        &self,
+        case_id: Option<CaseId>,
+        branch: Option<&str>,
+        session_id: &str,
+    ) -> Result<bool, TranscriptError> {
+        let path = self.session_path(case_id, branch, session_id)?;
+        let lock = session_file_lock(&path);
+        let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+        match fs::remove_file(&path) {
+            Ok(()) => Ok(true),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(e) => Err(TranscriptError::Io(format!(
+                "删除会话日志 '{}' 失败: {e}",
+                path.display()
+            ))),
+        }
+    }
+
     /// List all session IDs stored under a case (or `scratch/`) and branch scope.
     pub fn list_sessions(&self, case_id: Option<CaseId>, branch: Option<&str>) -> Result<Vec<String>, TranscriptError> {
         let bucket = match case_id {
@@ -483,4 +504,88 @@ fn trim_ascii_whitespace(bytes: &[u8]) -> &[u8] {
         .map(|idx| idx + 1)
         .unwrap_or(start);
     &bytes[start..end]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_meta(session_id: &str) -> TranscriptRecord {
+        TranscriptRecord::SessionMeta {
+            session_id: session_id.to_string(),
+            case_id: None,
+            created_at: "2026-01-01T00:00:00Z".to_string(),
+            model: None,
+        }
+    }
+
+    fn temp_data_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "clinical_os_transcript_{tag}_{}",
+            uuid::Uuid::new_v4()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn delete_session_removes_existing_and_returns_false_when_missing() {
+        let dir = temp_data_dir("delete_basic");
+        let store = TranscriptStore::new(&dir);
+
+        assert!(!store.delete_session(None, None, "missing-sess").unwrap());
+
+        store
+            .append(None, None, "sess-1", &sample_meta("sess-1"))
+            .unwrap();
+        let path = store.session_path(None, None, "sess-1").unwrap();
+        assert!(path.is_file());
+
+        assert!(store.delete_session(None, None, "sess-1").unwrap());
+        assert!(!path.exists());
+        assert!(!store.delete_session(None, None, "sess-1").unwrap());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn delete_session_is_scoped_by_case_and_branch() {
+        let dir = temp_data_dir("delete_scope");
+        let store = TranscriptStore::new(&dir);
+        let case_id = CaseId::new_v4();
+
+        store
+            .append(Some(case_id), Some("visit-a"), "shared-sid", &sample_meta("shared-sid"))
+            .unwrap();
+        store
+            .append(Some(case_id), Some("visit-b"), "shared-sid", &sample_meta("shared-sid"))
+            .unwrap();
+
+        assert!(store
+            .delete_session(Some(case_id), Some("visit-a"), "shared-sid")
+            .unwrap());
+        assert!(!store
+            .session_path(Some(case_id), Some("visit-a"), "shared-sid")
+            .unwrap()
+            .exists());
+        assert!(store
+            .session_path(Some(case_id), Some("visit-b"), "shared-sid")
+            .unwrap()
+            .exists());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn delete_session_rejects_invalid_session_id() {
+        let dir = temp_data_dir("delete_invalid");
+        let store = TranscriptStore::new(&dir);
+
+        for bad in ["", ".", "..", "a/b", "a\\b", "bad:id", "bad*id"] {
+            let err = store.delete_session(None, None, bad).unwrap_err();
+            assert!(matches!(err, TranscriptError::InvalidSessionId(_)), "expected InvalidSessionId for {bad:?}, got {err:?}");
+        }
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

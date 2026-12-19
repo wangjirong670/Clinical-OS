@@ -24,7 +24,8 @@ pub struct CalcEvalResult {
 /// Deterministic recursive-descent arithmetic evaluator.
 ///
 /// Supports `+`, `-`, `*`, `/`, `^`/`**`, unary `+/-`, parentheses,
-/// `round(x[, digits])`, `min(a, ...)`, `max(a, ...)`, and `abs(x)`.
+/// `round(x[, digits])`, `min(a, ...)`, `max(a, ...)`, `abs(x)`,
+/// `sqrt(x)`, `ln(x)`, `log10(x)`, `exp(x)`, `floor(x)`, and `ceil(x)`.
 pub fn evaluate_calc_expression(
     expression: &str,
     precision: Option<usize>,
@@ -399,7 +400,81 @@ fn eval_builtin_fn(name: &str, args: &[f64]) -> Result<f64, String> {
             }
             _ => Err("round 仅接受 1 或 2 个参数".into()),
         },
-        other => Err(format!("不支持的函数 '{other}'（支持 abs, min, max, round）")),
+        "sqrt" => {
+            if args.len() != 1 {
+                return Err("sqrt(x) 仅接受 1 个参数".into());
+            }
+            let x = args[0];
+            if x < 0.0 {
+                return Err("sqrt(x) 定义域错误：参数不能为负数".into());
+            }
+            let out = x.sqrt();
+            if !out.is_finite() {
+                return Err("sqrt 结果溢出或为非有限数值".into());
+            }
+            Ok(out)
+        }
+        "ln" => {
+            if args.len() != 1 {
+                return Err("ln(x) 仅接受 1 个参数".into());
+            }
+            let x = args[0];
+            if x <= 0.0 {
+                return Err("ln(x) 定义域错误：参数必须大于 0".into());
+            }
+            let out = x.ln();
+            if !out.is_finite() {
+                return Err("ln 结果溢出或为非有限数值".into());
+            }
+            Ok(out)
+        }
+        "log10" => {
+            if args.len() != 1 {
+                return Err("log10(x) 仅接受 1 个参数".into());
+            }
+            let x = args[0];
+            if x <= 0.0 {
+                return Err("log10(x) 定义域错误：参数必须大于 0".into());
+            }
+            let out = x.log10();
+            if !out.is_finite() {
+                return Err("log10 结果溢出或为非有限数值".into());
+            }
+            Ok(out)
+        }
+        "exp" => {
+            if args.len() != 1 {
+                return Err("exp(x) 仅接受 1 个参数".into());
+            }
+            let out = args[0].exp();
+            if !out.is_finite() {
+                return Err("exp 结果溢出".into());
+            }
+            Ok(out)
+        }
+        "floor" => {
+            if args.len() != 1 {
+                return Err("floor(x) 仅接受 1 个参数".into());
+            }
+            let out = args[0].floor();
+            if !out.is_finite() {
+                return Err("floor 结果溢出或为非有限数值".into());
+            }
+            Ok(out)
+        }
+        "ceil" => {
+            if args.len() != 1 {
+                return Err("ceil(x) 仅接受 1 个参数".into());
+            }
+            let out = args[0].ceil();
+            if !out.is_finite() {
+                return Err("ceil 结果溢出或为非有限数值".into());
+            }
+            Ok(out)
+        }
+        other => Err(format!(
+            "不支持的函数 '{other}'（支持 abs, min, max, round, sqrt, ln, log10, exp, floor, ceil）"
+        )),
     }
 }
 
@@ -411,7 +486,7 @@ impl Tool for CalcTool {
     }
 
     fn description(&self) -> &str {
-        "确定性算术求值器（支持四则运算、括号、幂、round/min/max/abs），用于临床评分与剂量/百分比复核。"
+        "确定性算术求值器（支持四则运算、括号、幂、round/min/max/abs/sqrt/ln/log10/exp/floor/ceil），用于临床评分与剂量/百分比复核。"
     }
 
     fn access(&self) -> ToolAccess {
@@ -448,5 +523,132 @@ impl Tool for CalcTool {
                 "formatted": eval.formatted
             }))
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn assert_close(actual: f64, expected: f64) {
+        assert!(
+            (actual - expected).abs() < 1e-10,
+            "expected {expected}, got {actual}"
+        );
+    }
+
+    #[test]
+    fn math_functions_normal_cases() {
+        assert_close(evaluate_calc_expression("sqrt(0)", None).unwrap().value, 0.0);
+        assert_close(evaluate_calc_expression("sqrt(9)", None).unwrap().value, 3.0);
+        assert_close(
+            evaluate_calc_expression("SQRT(2)", None).unwrap().value,
+            std::f64::consts::SQRT_2,
+        );
+
+        assert_close(evaluate_calc_expression("ln(1)", None).unwrap().value, 0.0);
+        assert_close(
+            evaluate_calc_expression("ln(exp(2.5))", None).unwrap().value,
+            2.5,
+        );
+
+        assert_close(
+            evaluate_calc_expression("log10(1)", None).unwrap().value,
+            0.0,
+        );
+        assert_close(
+            evaluate_calc_expression("LOG10(1000)", None).unwrap().value,
+            3.0,
+        );
+
+        assert_close(evaluate_calc_expression("exp(0)", None).unwrap().value, 1.0);
+        assert_close(
+            evaluate_calc_expression("exp(1)", None).unwrap().value,
+            std::f64::consts::E,
+        );
+
+        assert_close(
+            evaluate_calc_expression("floor(2.9)", None).unwrap().value,
+            2.0,
+        );
+        assert_close(
+            evaluate_calc_expression("floor(-2.1)", None).unwrap().value,
+            -3.0,
+        );
+        assert_close(
+            evaluate_calc_expression("ceil(2.1)", None).unwrap().value,
+            3.0,
+        );
+        assert_close(
+            evaluate_calc_expression("ceil(-2.9)", None).unwrap().value,
+            -2.0,
+        );
+    }
+
+    #[test]
+    fn meld_like_clinical_formula_using_ln() {
+        let res = evaluate_calc_expression(
+            "3.78 * ln(2.5) + 11.2 * ln(1.8) + 9.57 * ln(1.4) + 6.43",
+            Some(2),
+        )
+        .unwrap();
+        let expected =
+            3.78 * 2.5f64.ln() + 11.2 * 1.8f64.ln() + 9.57 * 1.4f64.ln() + 6.43;
+        let expected_rounded = (expected * 100.0).round() / 100.0;
+        assert_close(res.value, expected_rounded);
+        assert_eq!(res.formatted, format!("{expected_rounded:.2}"));
+    }
+
+    #[test]
+    fn math_functions_domain_and_overflow_errors() {
+        let err = evaluate_calc_expression("sqrt(-1)", None).unwrap_err();
+        assert!(err.contains("定义域错误"), "unexpected err: {err}");
+
+        let err = evaluate_calc_expression("ln(0)", None).unwrap_err();
+        assert!(err.contains("定义域错误"), "unexpected err: {err}");
+
+        let err = evaluate_calc_expression("ln(-2)", None).unwrap_err();
+        assert!(err.contains("定义域错误"), "unexpected err: {err}");
+
+        let err = evaluate_calc_expression("log10(0)", None).unwrap_err();
+        assert!(err.contains("定义域错误"), "unexpected err: {err}");
+
+        let err = evaluate_calc_expression("log10(-10)", None).unwrap_err();
+        assert!(err.contains("定义域错误"), "unexpected err: {err}");
+
+        let err = evaluate_calc_expression("exp(1000)", None).unwrap_err();
+        assert!(err.contains("溢出"), "unexpected err: {err}");
+
+        assert!(eval_builtin_fn("sqrt", &[f64::NAN]).is_err());
+        assert!(eval_builtin_fn("ln", &[f64::NAN]).is_err());
+        assert!(eval_builtin_fn("log10", &[f64::NAN]).is_err());
+        assert!(eval_builtin_fn("exp", &[f64::INFINITY]).is_err());
+        assert!(eval_builtin_fn("floor", &[f64::INFINITY]).is_err());
+        assert!(eval_builtin_fn("ceil", &[f64::NEG_INFINITY]).is_err());
+    }
+
+    #[test]
+    fn math_functions_wrong_arg_counts_and_unknown_fn_msg() {
+        for fn_name in ["sqrt", "ln", "log10", "exp", "floor", "ceil"] {
+            let zero_err = evaluate_calc_expression(&format!("{fn_name}()"), None).unwrap_err();
+            assert!(
+                zero_err.contains("仅接受 1 个参数"),
+                "{fn_name}() err: {zero_err}"
+            );
+            let two_err =
+                evaluate_calc_expression(&format!("{fn_name}(1, 2)"), None).unwrap_err();
+            assert!(
+                two_err.contains("仅接受 1 个参数"),
+                "{fn_name}(1, 2) err: {two_err}"
+            );
+        }
+
+        let unknown_err = evaluate_calc_expression("foo(1)", None).unwrap_err();
+        for fn_name in ["sqrt", "ln", "log10", "exp", "floor", "ceil"] {
+            assert!(
+                unknown_err.contains(fn_name),
+                "missing {fn_name} in unknown error: {unknown_err}"
+            );
+        }
     }
 }

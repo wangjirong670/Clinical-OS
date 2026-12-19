@@ -67,6 +67,62 @@ impl fmt::Display for ProviderKind {
     }
 }
 
+/// Optional model reasoning effort level passed through to providers that support it.
+///
+/// `None` (default / omitted) leaves upstream behavior untouched and omits provider fields.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ReasoningEffort {
+    Off,
+    Low,
+    Medium,
+    High,
+}
+
+impl ReasoningEffort {
+    /// Returns the canonical lowercase config/API identifier.
+    pub const fn as_str(&self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Low => "low",
+            Self::Medium => "medium",
+            Self::High => "high",
+        }
+    }
+
+    /// Returns the OpenAI wire value (`off` maps to `"none"`).
+    pub const fn openai_wire_value(&self) -> &'static str {
+        match self {
+            Self::Off => "none",
+            Self::Low => "low",
+            Self::Medium => "medium",
+            Self::High => "high",
+        }
+    }
+}
+
+impl fmt::Display for ReasoningEffort {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl std::str::FromStr for ReasoningEffort {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "off" => Ok(Self::Off),
+            "low" => Ok(Self::Low),
+            "medium" => Ok(Self::Medium),
+            "high" => Ok(Self::High),
+            other => Err(format!(
+                "无效的 reasoning_effort '{other}'，可选值：off | low | medium | high"
+            )),
+        }
+    }
+}
+
 /// Errors produced when validating runtime configuration.
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum ConfigError {
@@ -92,6 +148,15 @@ pub enum ConfigError {
 
 pub const CONFIG_FILENAME: &str = "config.json";
 const LEGACY_PROVIDER_CONFIG_FILENAME: &str = "provider_config.json";
+
+/// Returns `true` when `id` is 1..=64 ASCII chars matching `[a-zA-Z0-9_-]`.
+pub fn is_valid_provider_profile_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 64
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
 
 /// Provenance of the active provider/model configuration at startup.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -394,7 +459,10 @@ pub struct AppConfig {
     pub auto_compact_percent: u8,
     pub input_modalities: Vec<String>,
     pub show_thinking: Option<bool>,
+    pub reasoning_effort: Option<ReasoningEffort>,
     pub model_profiles: BTreeMap<String, ModelProfile>,
+    pub provider_profiles: BTreeMap<String, SavedProviderProfile>,
+    pub active_provider_profile: Option<String>,
 }
 
 impl Default for AppConfig {
@@ -420,7 +488,10 @@ impl Default for AppConfig {
             auto_compact_percent: 80,
             input_modalities: Vec::new(),
             show_thinking: None,
+            reasoning_effort: None,
             model_profiles: BTreeMap::new(),
+            provider_profiles: BTreeMap::new(),
+            active_provider_profile: None,
         }
     }
 }
@@ -451,7 +522,62 @@ impl fmt::Debug for AppConfig {
             .field("auto_compact_percent", &self.auto_compact_percent)
             .field("input_modalities", &self.input_modalities)
             .field("show_thinking", &self.show_thinking)
+            .field("reasoning_effort", &self.reasoning_effort)
             .field("model_profiles", &self.model_profiles)
+            .field("provider_profiles", &self.provider_profiles)
+            .field("active_provider_profile", &self.active_provider_profile)
+            .finish()
+    }
+}
+
+/// User-saved switchable main provider/model profile stored under `provider_profiles`
+/// in `<data_dir>/config.json`.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedProviderProfile {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default = "default_saved_provider")]
+    pub provider: ProviderKind,
+    #[serde(default)]
+    pub base_url: String,
+    #[serde(default)]
+    pub model: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_display_name: Option<String>,
+    #[serde(default)]
+    pub api_key_env: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub api_key_override: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_window_tokens: Option<u64>,
+    #[serde(default = "default_saved_max_tokens")]
+    pub max_tokens: u32,
+    #[serde(default = "default_saved_auto_compact_percent")]
+    pub auto_compact_percent: u8,
+    #[serde(default)]
+    pub input_modalities: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning_effort: Option<ReasoningEffort>,
+}
+
+impl fmt::Debug for SavedProviderProfile {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SavedProviderProfile")
+            .field("name", &self.name)
+            .field("provider", &self.provider)
+            .field("base_url", &self.base_url)
+            .field("model", &self.model)
+            .field("model_display_name", &self.model_display_name)
+            .field("api_key_env", &self.api_key_env)
+            .field(
+                "api_key_override",
+                &self.api_key_override.as_ref().map(|_| "[REDACTED]"),
+            )
+            .field("context_window_tokens", &self.context_window_tokens)
+            .field("max_tokens", &self.max_tokens)
+            .field("auto_compact_percent", &self.auto_compact_percent)
+            .field("input_modalities", &self.input_modalities)
+            .field("reasoning_effort", &self.reasoning_effort)
             .finish()
     }
 }
@@ -529,8 +655,14 @@ pub struct SavedConfig {
     pub sources: BTreeMap<String, PathBuf>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub show_thinking: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning_effort: Option<ReasoningEffort>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub model_profiles: BTreeMap<String, ModelProfile>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub provider_profiles: BTreeMap<String, SavedProviderProfile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_provider_profile: Option<String>,
 }
 
 impl fmt::Debug for SavedConfig {
@@ -551,7 +683,10 @@ impl fmt::Debug for SavedConfig {
             .field("input_modalities", &self.input_modalities)
             .field("sources", &self.sources)
             .field("show_thinking", &self.show_thinking)
+            .field("reasoning_effort", &self.reasoning_effort)
             .field("model_profiles", &self.model_profiles)
+            .field("provider_profiles", &self.provider_profiles)
+            .field("active_provider_profile", &self.active_provider_profile)
             .finish()
     }
 }
@@ -591,7 +726,12 @@ impl SavedConfig {
             input_modalities: config.input_modalities.clone(),
             sources: config.source_mounts.clone(),
             show_thinking: config.show_thinking,
+            reasoning_effort: config.reasoning_effort,
             model_profiles: config.model_profiles.clone(),
+            provider_profiles: config.provider_profiles.clone(),
+            active_provider_profile: config
+                .effective_active_provider_profile()
+                .map(str::to_string),
         }
     }
 
@@ -785,7 +925,19 @@ impl AppConfig {
         self.input_modalities = saved.input_modalities;
         self.source_mounts = saved.sources;
         self.show_thinking = saved.show_thinking;
+        self.reasoning_effort = saved.reasoning_effort;
         self.model_profiles = saved.model_profiles;
+        self.provider_profiles = saved.provider_profiles;
+        self.active_provider_profile = saved
+            .active_provider_profile
+            .filter(|id| self.provider_profiles.contains_key(id));
+    }
+
+    /// Returns the active provider profile ID only when it exists in `self.provider_profiles`.
+    pub fn effective_active_provider_profile(&self) -> Option<&str> {
+        self.active_provider_profile
+            .as_deref()
+            .filter(|id| self.provider_profiles.contains_key(*id))
     }
 
     /// Returns `"override"`, `"env"`, or `"none"` describing where the active `api_key` comes from.
@@ -851,17 +1003,22 @@ impl AppConfig {
                 config.source_mounts = saved_cfg.sources;
                 config.show_thinking = saved_cfg.show_thinking;
                 config.model_profiles = saved_cfg.model_profiles;
+                config.provider_profiles = saved_cfg.provider_profiles;
+                config.active_provider_profile = None;
             } else {
                 config.apply_saved_config_with_lookup(saved_cfg, &mut key_lookup);
+                let mut cli_overrode_endpoint = false;
                 if is_explicit("base_url") {
                     if let Some(url) = args.base_url {
                         config.base_url = url;
+                        cli_overrode_endpoint = true;
                     }
                 }
                 if is_explicit("model") {
                     if let Some(m) = args.model {
                         config.model = m;
                         config.model_display_name = None;
+                        cli_overrode_endpoint = true;
                     }
                 }
                 if is_explicit("api_key_env") {
@@ -869,7 +1026,11 @@ impl AppConfig {
                         config.api_key_env = env_name;
                         config.api_key_override = None;
                         config.api_key = key_lookup(&config.api_key_env);
+                        cli_overrode_endpoint = true;
                     }
+                }
+                if cli_overrode_endpoint {
+                    config.active_provider_profile = None;
                 }
                 if is_explicit("context_window") {
                     if let Some(win) = args.context_window {
@@ -1585,5 +1746,216 @@ mod tests {
         assert!(next_auto.source_mounts.contains_key("针灸学"));
 
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn reasoning_effort_serde_wire_values_and_saved_config_compat() {
+        assert_eq!(ReasoningEffort::Off.as_str(), "off");
+        assert_eq!(ReasoningEffort::Off.openai_wire_value(), "none");
+        assert_eq!(ReasoningEffort::Low.as_str(), "low");
+        assert_eq!(ReasoningEffort::Low.openai_wire_value(), "low");
+        assert_eq!(ReasoningEffort::Medium.as_str(), "medium");
+        assert_eq!(ReasoningEffort::Medium.openai_wire_value(), "medium");
+        assert_eq!(ReasoningEffort::High.as_str(), "high");
+        assert_eq!(ReasoningEffort::High.openai_wire_value(), "high");
+
+        assert_eq!(serde_json::to_string(&ReasoningEffort::Off).unwrap(), r#""off""#);
+        assert_eq!(
+            serde_json::from_str::<ReasoningEffort>(r#""high""#).unwrap(),
+            ReasoningEffort::High
+        );
+        assert_eq!("medium".parse::<ReasoningEffort>().unwrap(), ReasoningEffort::Medium);
+        assert_eq!("OFF".parse::<ReasoningEffort>().unwrap(), ReasoningEffort::Off);
+        assert!("invalid".parse::<ReasoningEffort>().is_err());
+
+        // Legacy config.json without `reasoning_effort` must deserialize cleanly as None.
+        let legacy: SavedConfig = serde_json::from_str(
+            r#"{
+  "provider": "openai-responses",
+  "base_url": "https://api.openai.com/v1",
+  "model": "o3",
+  "api_key_env": "OPENAI_API_KEY"
+}"#,
+        )
+        .unwrap();
+        assert_eq!(legacy.reasoning_effort, None);
+        let serialized_none = serde_json::to_value(&legacy).unwrap();
+        assert!(serialized_none.get("reasoning_effort").is_none());
+
+        // Persistence round-trip via SavedConfig -> config.json -> SavedConfig -> AppConfig.
+        let tmp = unique_temp_path("reasoning_effort_roundtrip");
+        std::fs::create_dir_all(&tmp).unwrap();
+        let cfg = AppConfig {
+            provider: ProviderKind::OpenAiResponses,
+            base_url: "https://api.openai.com/v1".to_string(),
+            model: "o3".to_string(),
+            api_key_env: "OPENAI_API_KEY".to_string(),
+            reasoning_effort: Some(ReasoningEffort::High),
+            ..AppConfig::default()
+        };
+        let saved = SavedConfig::from_app_config(&cfg);
+        assert_eq!(saved.reasoning_effort, Some(ReasoningEffort::High));
+        saved.save(&tmp).unwrap();
+        let raw = std::fs::read_to_string(SavedConfig::path(&tmp)).unwrap();
+        let val: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(val["reasoning_effort"], "high");
+
+        let reloaded = SavedConfig::load(&tmp).unwrap().expect("config.json");
+        assert_eq!(reloaded.reasoning_effort, Some(ReasoningEffort::High));
+        let mut applied = AppConfig::default();
+        applied.apply_saved_config_with_lookup(reloaded, |_| None);
+        assert_eq!(applied.reasoning_effort, Some(ReasoningEffort::High));
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn provider_profile_id_validation() {
+        assert!(is_valid_provider_profile_id("a"));
+        assert!(is_valid_provider_profile_id("deepseek-main_01"));
+        assert!(is_valid_provider_profile_id(&"x".repeat(64)));
+
+        assert!(!is_valid_provider_profile_id(""));
+        assert!(!is_valid_provider_profile_id(&"x".repeat(65)));
+        assert!(!is_valid_provider_profile_id("bad.id"));
+        assert!(!is_valid_provider_profile_id("bad id"));
+        assert!(!is_valid_provider_profile_id("bad/id"));
+        assert!(!is_valid_provider_profile_id("模型"));
+    }
+
+    #[test]
+    fn provider_profiles_backward_compat_debug_redaction_and_cli_merge() {
+        // 1. Old config.json without provider_profiles / active_provider_profile loads cleanly.
+        let legacy: SavedConfig = serde_json::from_str(
+            r#"{
+  "provider": "openai-chat",
+  "base_url": "https://api.deepseek.com/v1",
+  "model": "deepseek-chat",
+  "api_key_env": "DEEPSEEK_API_KEY"
+}"#,
+        )
+        .unwrap();
+        assert!(legacy.provider_profiles.is_empty());
+        assert_eq!(legacy.active_provider_profile, None);
+        let serialized_legacy = serde_json::to_value(&legacy).unwrap();
+        assert!(serialized_legacy.get("provider_profiles").is_none());
+        assert!(serialized_legacy.get("active_provider_profile").is_none());
+
+        // 2. Debug output redacts api_key_override in SavedProviderProfile, SavedConfig, and AppConfig.
+        let secret = "sk-super-secret-profile-key-999";
+        let profile = SavedProviderProfile {
+            name: "DeepSeek".to_string(),
+            provider: ProviderKind::OpenAiChat,
+            base_url: "https://api.deepseek.com/v1".to_string(),
+            model: "deepseek-chat".to_string(),
+            model_display_name: Some("DeepSeek Chat".to_string()),
+            api_key_env: "DEEPSEEK_API_KEY".to_string(),
+            api_key_override: Some(secret.to_string()),
+            context_window_tokens: Some(131072),
+            max_tokens: 8192,
+            auto_compact_percent: 80,
+            input_modalities: vec!["text".to_string()],
+            reasoning_effort: Some(ReasoningEffort::Medium),
+        };
+        assert!(!format!("{profile:?}").contains(secret));
+        assert!(format!("{profile:?}").contains("[REDACTED]"));
+
+        let mut profiles = BTreeMap::new();
+        profiles.insert("deepseek-main".to_string(), profile);
+
+        // 3. Dangling active_provider_profile is safely treated as None.
+        let dangling_cfg = AppConfig {
+            provider: ProviderKind::OpenAiChat,
+            base_url: "https://api.deepseek.com/v1".to_string(),
+            model: "deepseek-chat".to_string(),
+            provider_profiles: profiles.clone(),
+            active_provider_profile: Some("does-not-exist".to_string()),
+            ..AppConfig::default()
+        };
+        assert_eq!(dangling_cfg.effective_active_provider_profile(), None);
+        let saved_dangling = SavedConfig::from_app_config(&dangling_cfg);
+        assert_eq!(saved_dangling.active_provider_profile, None);
+        assert!(!format!("{saved_dangling:?}").contains(secret));
+        assert!(!format!("{dangling_cfg:?}").contains(secret));
+
+        let mut applied_dangling = AppConfig::default();
+        applied_dangling.apply_saved_config_with_lookup(
+            SavedConfig {
+                active_provider_profile: Some("missing".to_string()),
+                ..saved_dangling.clone()
+            },
+            |_| None,
+        );
+        assert_eq!(applied_dangling.active_provider_profile, None);
+        assert!(applied_dangling.provider_profiles.contains_key("deepseek-main"));
+
+        // 4. CLI merge behavior:
+        //    a) no override keeps provider_profiles and active_provider_profile
+        let saved_active = SavedConfig {
+            active_provider_profile: Some("deepseek-main".to_string()),
+            ..saved_dangling.clone()
+        };
+        let matches_plain = CliArgs::command()
+            .try_get_matches_from(["clinical-os"])
+            .unwrap();
+        let args_plain = CliArgs::from_arg_matches(&matches_plain).unwrap();
+        let merged_plain = AppConfig::merge_cli_and_saved_config_with_lookup(
+            args_plain,
+            &matches_plain,
+            Some(saved_active.clone()),
+            |_| None,
+        );
+        assert_eq!(
+            merged_plain.effective_active_provider_profile(),
+            Some("deepseek-main")
+        );
+
+        //    b) explicit --provider preserves provider_profiles, clears active_provider_profile
+        let matches_prov = CliArgs::command()
+            .try_get_matches_from(["clinical-os", "--provider", "mock"])
+            .unwrap();
+        let args_prov = CliArgs::from_arg_matches(&matches_prov).unwrap();
+        let merged_prov = AppConfig::merge_cli_and_saved_config_with_lookup(
+            args_prov,
+            &matches_prov,
+            Some(saved_active.clone()),
+            |_| None,
+        );
+        assert_eq!(merged_prov.active_provider_profile, None);
+        assert!(merged_prov.provider_profiles.contains_key("deepseek-main"));
+
+        //    c) explicit --model / --base-url / --api-key-env preserves profiles & unbinds active
+        for argv in [
+            vec!["clinical-os", "--model", "override-model"],
+            vec!["clinical-os", "--base-url", "http://127.0.0.1:9999/v1"],
+            vec!["clinical-os", "--api-key-env", "OTHER_API_KEY"],
+        ] {
+            let m = CliArgs::command().try_get_matches_from(argv).unwrap();
+            let a = CliArgs::from_arg_matches(&m).unwrap();
+            let merged = AppConfig::merge_cli_and_saved_config_with_lookup(
+                a,
+                &m,
+                Some(saved_active.clone()),
+                |_| None,
+            );
+            assert_eq!(merged.active_provider_profile, None);
+            assert!(merged.provider_profiles.contains_key("deepseek-main"));
+        }
+
+        // 5. Manually authored provider_profiles entry missing `name` deserializes safely.
+        let missing_name: SavedConfig = serde_json::from_str(
+            r#"{
+  "provider": "mock",
+  "provider_profiles": {
+    "hand-edited": {
+      "provider": "openai-chat",
+      "base_url": "https://api.deepseek.com/v1",
+      "model": "deepseek-chat"
+    }
+  }
+}"#,
+        )
+        .unwrap();
+        assert_eq!(missing_name.provider_profiles["hand-edited"].name, "");
     }
 }
