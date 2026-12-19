@@ -257,8 +257,9 @@ Copyright (C) 2026 **wangjirong670**。
 
 任何对 Clinical-OS 核心进行修改，或将其作为网络服务（含云端/院内闭源 SaaS）对外提供交互的部署，均须遵守 **AGPL-3.0 第 13 条**，以 AGPL-3.0 公开完整对应源代码。
 
-### 2. 明确的协议边界说明
-*以下仅为维护者对适用边界的说明，不构成正式法律意见；具有法律约束力的条款以 [`LICENSE`](LICENSE) 原文为准。*
+### 2. 核心与 Studio 的协议边界
+
+> **作者解释——不构成法律意见。** 本仓库的 Clinical-OS 核心运行时采用 **AGPL-3.0-only** 授权。配套 [Clinical-OS Studio](https://github.com/wangjirong670/Clinical-OS-Studio) 前端采用 **Apache-2.0** 独立授权；Studio 安装包不捆绑任何核心代码或二进制（零核心捆绑），仅在用户查看并明确同意 AGPL-3.0 协议提示后才下载核心。具有法律约束力的条款以各仓库许可证原文为准（本核心仓见 [`LICENSE`](LICENSE)，Studio 见其仓库内许可证）。
 
 为便于临床医生、研究者与生态开发者理解维护者意图：
 - **维护者预期不落入 AGPL-3.0 传染范围**：用户自有的病例仓数据、外部只读参考教材/指南、由独立纯文本技能与清单组成的标准专科 Plugin（`SKILL.md`、`plugin.json`、`sources/`），以及仅通过公开 HTTP/SSE API 或标准 IPC 协议交互的独立外部客户端 / 外部 MCP 服务进程。

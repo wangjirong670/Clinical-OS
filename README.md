@@ -261,8 +261,9 @@ The Clinical-OS core runtime, ledger engine, verification gate, CLI, and HTTP/SS
 
 If you modify or host Clinical-OS as a network service (including cloud or hospital SaaS deployments), **Section 13 of AGPL-3.0 requires you to make the complete corresponding source code of your modified version available under AGPL-3.0**.
 
-### 2. Explicit Scope Boundaries
-*Maintainer's interpretation for clarity only — not legal advice; the binding legal terms are solely in [`LICENSE`](LICENSE).*
+### 2. Core vs. Studio & Scope Boundaries
+
+> **Author's interpretation — not legal advice.** The Clinical-OS core runtime in this repository is licensed under **AGPL-3.0-only**. The companion [Clinical-OS Studio](https://github.com/wangjirong670/Clinical-OS-Studio) frontend is separately and independently licensed under **Apache-2.0**; Studio bundles **zero core code or binaries** and downloads the core only after the user has reviewed and explicitly accepted the AGPL-3.0 notice. The binding legal terms are the applicable license texts ([`LICENSE`](LICENSE) for this core repository and Studio's own license).
 
 To clarify intent for clinicians, researchers, and ecosystem builders:
 - **Outside the intended scope of AGPL-3.0 copyleft (maintainer's view)**: Your clinical case repositories (user data), read-only external medical textbooks/guidelines, standalone specialty Plugins composed of independent text skills/manifests (`SKILL.md`, `plugin.json`, `sources/`), and independent external clients or external MCP servers communicating solely over the documented HTTP/SSE API or standard IPC protocols.
