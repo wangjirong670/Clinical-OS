@@ -8,7 +8,7 @@
 [![CI](https://github.com/wangjirong670/Clinical-OS/actions/workflows/ci.yml/badge.svg)](https://github.com/wangjirong670/Clinical-OS/actions/workflows/ci.yml)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25309305.svg)](https://doi.org/10.5281/zenodo.25309305)
 
-**[⬇ 下载免编译单文件二进制（Windows / Linux / macOS · 无需安装 Rust）](https://github.com/wangjirong670/Clinical-OS/releases/latest)**
+**[⬇ 下载免编译单文件二进制（Windows / Linux / macOS · 无需安装 Rust）](https://github.com/wangjirong670/Clinical-OS/releases/latest)** · **[🖥 配套桌面与 Web 工作台：Clinical-OS Studio（`Apache-2.0`）](https://github.com/wangjirong670/Clinical-OS-Studio)**
 
 [English](README.md) · [最高宪章（`AGENTS.zh-CN.md`）](AGENTS.zh-CN.md) · [系统不变量（`INVARIANTS.zh-CN.md`）](INVARIANTS.zh-CN.md) · [安全策略](SECURITY.md) · [更新日志](CHANGELOG.md) · [贡献与商业双许可](CONTRIBUTING.md)
 
@@ -152,7 +152,7 @@ flowchart LR
 ## 核心工程架构
 
 - **纯 Rust 前端无关内核（约 4.0 万行 Rust 源码；截至 `v0.7.0`，`src/` 共 65 个 `.rs` 文件）**：单文件独立二进制，零外部 `git` 命令依赖、零私有数据锁死（病例即标准 Git 仓库，会话轨迹为仓外只读追加 JSONL）。
-- **前端形态解耦 + 纯 HTTP/SSE JSON API**：面向临床的最终交互形态（继续深化 CLI/TUI、独立桌面 GUI 还是多端工作台）**目前尚未定型，且严格不属于系统不变量**。现阶段仅随内核内置一套轻量**参考 CLI 入口**（流式 REPL、无头 `-p`、0-LLM 子命令）及纯 HTTP/SSE JSON API 服务（`serve --port 0`），方便后续任意前端形态无痛插拔。
+- **前端形态解耦 + 纯 HTTP/SSE JSON API**：面向临床的交互前端**严格经由开放 HTTP/SSE JSON API（`serve --port 0`）与核心不变量解耦**。核心仓内置轻量**参考 CLI 入口**（流式 REPL、无头 `-p`、0-LLM 子命令）；配套独立桌面与 Web 工作台 **[Clinical-OS Studio](https://github.com/wangjirong670/Clinical-OS-Studio)**（`Apache-2.0`，Tauri 2 + React，零捆绑核心）在独立仓库演进，同时欢迎任意第三方客户端插拔。
 - **三大标准上游 LLM 协议 + Mock**：`openai-chat`（OpenAI Chat Completions 及兼容本地/云端接口）、`openai-responses`（含 `prompt_cache_key`）、`anthropic-messages`（严守 2~3 个稳定 `cache_control: ephemeral` 断点），外加离线 `mock`（确定性离线 provider，是本地测试 provider，不是上游协议）。
 - **专科无关的标准 Plugin 体系**：内核绝不写死任何专科代码，按统一标准目录即插即用：
   ```text

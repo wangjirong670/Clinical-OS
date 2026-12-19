@@ -8,7 +8,7 @@
 [![CI](https://github.com/wangjirong670/Clinical-OS/actions/workflows/ci.yml/badge.svg)](https://github.com/wangjirong670/Clinical-OS/actions/workflows/ci.yml)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25309305.svg)](https://doi.org/10.5281/zenodo.25309305)
 
-**[⬇ Download Prebuilt Binary (Windows / Linux / macOS — No Rust Required)](https://github.com/wangjirong670/Clinical-OS/releases/latest)**
+**[⬇ Download Prebuilt Binary (Windows / Linux / macOS — No Rust Required)](https://github.com/wangjirong670/Clinical-OS/releases/latest)** · **[🖥 Companion Desktop & Web UI: Clinical-OS Studio (`Apache-2.0`)](https://github.com/wangjirong670/Clinical-OS-Studio)**
 
 [简体中文](README.zh-CN.md) · [First Principles (`AGENTS.md`)](AGENTS.md) · [Invariants (`INVARIANTS.md`)](INVARIANTS.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [Contributing & Dual Licensing](CONTRIBUTING.md)
 
@@ -152,7 +152,7 @@ Schematic of the deterministic core verifying a working-branch draft against `ex
 ## Core Architecture
 
 - **Pure-Rust UI-Agnostic Core (`~40k Rust LOC`, 65 files in `src/` as of `v0.7.0`)**: Standalone single binary with zero external `git` binary dependency and zero hidden database lock-in (cases are standard Git repositories; transcripts are append-only out-of-repo JSONL).
-- **Decoupled Frontend & Pure HTTP/SSE JSON API**: The clinician-facing UI form (evolved CLI/TUI, native desktop GUI, or web workstation) is **deliberately undecided and decoupled from core invariants**. Today, Clinical-OS bundles a lightweight **Reference CLI** (streaming REPL, headless `-p`, and 0-LLM subcommands) alongside a pure HTTP/SSE JSON API daemon (`serve --port 0`) so any future frontend can plug in cleanly.
+- **Decoupled Frontend & Pure HTTP/SSE JSON API**: The clinician-facing UI remains **strictly decoupled from core invariants over open HTTP/SSE JSON APIs (`serve --port 0`)**. Clinical-OS ships a lightweight bundled **Reference CLI** (streaming REPL, headless `-p`, and 0-LLM subcommands), and an independent reference desktop/web workbench — **[Clinical-OS Studio](https://github.com/wangjirong670/Clinical-OS-Studio)** (`Apache-2.0`, Tauri 2 + React, zero core bundling) — is available in its own repository alongside any third-party client.
 - **Three Standard Upstream LLM Protocols + Mock**:
   - `openai-chat` (OpenAI Chat Completions & compatible local/cloud servers)
   - `openai-responses` (OpenAI Responses API with `prompt_cache_key`)
