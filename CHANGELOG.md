@@ -4,6 +4,27 @@ All notable changes to **Clinical-OS** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.0] - 2026-12-19
+
+> **Open Frontend HTTP/SSE Parity & Multi-Provider Profiles**: Core clinical invariants and the frozen kernel boundary introduced in `v0.6.0` remain unchanged. `v0.7.0` completes the decoupled HTTP/SSE JSON API surface required by standalone desktop/web workbenches and adds multi-provider profile management, optional `reasoning_effort` passthrough, and deterministic tool enhancements.
+
+### Added
+- **Open HTTP/SSE API Parity & Local CORS (`src/server.rs`, `src/api/{cases,config,sessions}.rs`, `tests/v061_http_api_parity.rs`)**:
+  - Exposed deterministic clinical timeline (`GET /api/cases/{id}/timeline`), deterministic Markdown export (`GET /api/cases/{id}/export`), working-branch deletion (`DELETE /api/cases/{id}/branches/{branch}`), read-only source mount management (`GET/POST/DELETE /api/sources`), five-group read-only diagnostics (`GET /api/doctor`), human-authored `CLINICIAN.md` inspection/update (`GET/PUT /api/clinician`), MCP reload (`POST /api/mcp/reload`), and session deletion (`DELETE /api/sessions/{session_id}`).
+  - Enabled loopback/local CORS with explicit `x-clinical-session-id` response header exposure for decoupled browser and desktop clients.
+- **Multi-Provider Profiles & Optional `reasoning_effort` (`src/config.rs`, `src/engine.rs`, `src/api/config.rs`, `src/provider/*.rs`)**:
+  - Added persistent named `provider_profiles` CRUD and active-profile switching (`GET/PUT/DELETE /api/provider/profiles`, `POST /api/provider/profiles/{id}/activate`) without exposing plaintext keys.
+  - Added optional `profile_id` support to `POST /api/provider/probe` so editing an inactive saved profile can probe available models using its saved private key without re-entering plaintext secrets, while never borrowing the active profile's key or leaking keys across providers.
+  - Added optional `reasoning_effort` passthrough across `openai-chat`, `openai-responses`, `anthropic-messages`, and `mock`.
+- **Deterministic Tool Enhancements (`src/tools/calc.rs`, `src/tools/case_tools.rs`)**:
+  - Added standard deterministic math functions (`sqrt`, `ln`, `log10`, `exp`, `floor`, `ceil`) to `calc`.
+  - Exposed deterministic `main` clinical timeline readback in `case_read` and clarified out-of-range line hints.
+- **macOS CI & Prebuilt Archive Support (`.github/workflows/{ci,release}.yml`)**:
+  - Added `macos-latest` (`darwin-aarch64`, experimental/unsigned) to CI tests and release archive packaging alongside `linux-x86_64` and `windows-x86_64`.
+
+### Changed
+- **Verification Coverage**: Expanded offline automated test coverage to **346 passing tests** across **21 suites** (`cargo test --locked`, zero external network required) and `~40k` Rust LOC across **65 files** in `src/`.
+
 ## [0.6.0] - 2026-12-18
 
 > **Core-Frozen Milestone**: With `v0.6.0`, the pure-Rust UI-agnostic Clinical-OS core runtime is feature-complete and enters a frozen, read-only-by-default maintenance posture (changes limited to real observed bugs, invariant fixes, or explicitly scoped future work).

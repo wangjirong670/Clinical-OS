@@ -96,9 +96,9 @@
 
 ## 三、工程形态与「明确不抄清单」
 
-### 当前形态（`v0.6.0` · 核心正式封仓）
-- **纯 Rust 前端无关内核单二进制**：核心引擎（`ledger` 含只读确定性 `timeline` 投影 / `source` / `agent` / `provider` / `plugins` / `tools` / `mcp` / `engine`）+ 只读 `subagent` 上下文隔离（`ToolAccess::ReadOnly` 与 `model_profiles`）+ 极薄 `.mcp.json` MCP 客户端（Stdio / Streamable HTTP、系统级防孤儿进程管理、仓外 `mcp_outputs/` 落盘）+ 纯 HTTP/SSE JSON API 后端（`serve --port 0`）+ 轻量参考 CLI 入口（流式内联 REPL 含 `/timeline`、`/copy`、`/export`、`/attach`、`Ctrl+V`/`Alt+V` 剪贴板贴图、`@` 四命名空间路径补全、`/clinician`、`/doctor`、`/<skill>`；无头 `-p`；0-LLM 确定性原子子命令）。最终前端形态（CLI / GUI / 多端客户端）尚未定型，严格属于非不变量并经由开放协议与核心解耦。
-- **核心封仓状态**：自 `v0.6.0` 起，纯 Rust 核心运行时已完整封仓并进入默认只读维护态（仅修复真实暴露的 bug、违背不变量的缺陷或显式授权的新需求）。
+### 当前形态（`v0.7.0` · 核心冻结底座 + 开放前端 API 对齐）
+- **纯 Rust 前端无关内核单二进制**：核心引擎（`ledger` 含只读确定性 `timeline` 投影 / `source` / `agent` / `provider` 含持久化多模型档案与可选 `reasoning_effort` / `plugins` / `tools` / `mcp` / `engine`）+ 只读 `subagent` 上下文隔离（`ToolAccess::ReadOnly` 与 `model_profiles`）+ 极薄 `.mcp.json` MCP 客户端（Stdio / Streamable HTTP、系统级防孤儿进程管理、仓外 `mcp_outputs/` 落盘）+ 完整 HTTP/SSE JSON API 后端（`serve --port 0`、本地 CORS、时间线/导出/真源挂载/体检/医生偏好/MCP 重载/会话与多模型档案管理）+ 轻量参考 CLI 入口（流式内联 REPL 含 `/timeline`、`/copy`、`/export`、`/attach`、`Ctrl+V`/`Alt+V` 剪贴板贴图、`@` 四命名空间路径补全、`/clinician`、`/doctor`、`/<skill>`；无头 `-p`；0-LLM 确定性原子子命令）。最终前端形态（CLI / GUI / 多端客户端）尚未定型，严格属于非不变量并经由开放协议与核心解耦。
+- **核心封仓状态**：自 `v0.6.0` 起，纯 Rust 核心不变量与运行时内核保持封仓与默认只读维护态（仅修复真实暴露的 bug、违背不变量的缺陷或显式授权的增补，如 `v0.7.0` 开放前端 HTTP/SSE 协议对齐）。
 - **三大标准上游 LLM 协议 + 本地 Mock**：`openai-chat`（OpenAI Chat Completions）、`openai-responses`（OpenAI Responses API）、`anthropic-messages`（Anthropic Messages API），外加本地离线确定性测试 Provider `mock`。
 
 ### 明确不抄清单（防跑偏护栏）

@@ -35,6 +35,10 @@ jobs:
             target_label: windows-x86_64
             bin_name: clinical-os.exe
             archive_ext: zip
+          - os: macos-latest
+            target_label: darwin-aarch64
+            bin_name: clinical-os
+            archive_ext: tar.gz
     steps:
       - name: Resolve release tag
         id: meta
@@ -51,7 +55,7 @@ jobs:
       - name: Build release binary
         run: cargo build --release --locked --bin clinical-os
 
-      - name: Package Linux archive
+      - name: Package Unix archive
         if: matrix.archive_ext == 'tar.gz'
         shell: bash
         run: |
@@ -59,7 +63,11 @@ jobs:
           mkdir -p dist/stage
           cp "target/release/${{ matrix.bin_name }}" LICENSE README.md README.zh-CN.md dist/stage/
           tar -C dist/stage -czf "dist/${ARCHIVE}" .
-          (cd dist && sha256sum "${ARCHIVE}" > "${ARCHIVE}.sha256")
+          if command -v sha256sum >/dev/null 2>&1; then
+            (cd dist && sha256sum "${ARCHIVE}" > "${ARCHIVE}.sha256")
+          else
+            (cd dist && shasum -a 256 "${ARCHIVE}" > "${ARCHIVE}.sha256")
+          fi
 
       - name: Package Windows archive
         if: matrix.archive_ext == 'zip'
