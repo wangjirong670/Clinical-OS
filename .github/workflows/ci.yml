@@ -23,5 +23,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Run cargo clippy (deny warnings)
+        run: cargo clippy --locked --all-targets -- -D warnings
       - name: Run cargo test --locked
         run: cargo test --locked

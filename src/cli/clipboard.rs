@@ -125,6 +125,7 @@ impl ClipboardBridge {
         std::mem::take(&mut *self.events.lock().unwrap_or_else(|err| err.into_inner()))
     }
 
+    #[cfg(test)]
     pub(crate) fn has_captured_image(&self) -> bool {
         self.events
             .lock()

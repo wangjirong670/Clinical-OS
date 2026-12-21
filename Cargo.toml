@@ -1,46 +1,38 @@
 [package]
 name = "clinical-os"
-version = "0.7.0"
-edition = "2021"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.95"
 default-run = "clinical-os"
 license = "AGPL-3.0-only"
 authors = ["wangjirong670"]
 repository = "https://github.com/wangjirong670/Clinical-OS"
-description = "UI-agnostic AI-native clinical operating system core in pure Rust: immutable Git ledger (gix), deterministic three-light verification gate, and human confirm-and-record boundary."
-keywords = ["clinical", "medical", "ai-agent", "gitoxide", "ledger"]
+description = "Reference clinical distribution built on the LuoYin deterministic fact-ledger and thin cognitive kernel."
+keywords = ["clinical", "medical", "ai-agent", "luoyin", "ledger"]
 categories = ["science"]
 
 [dependencies]
+luoyin-ledger = { git = "https://github.com/wangjirong670/LuoYin.git", tag = "v0.1.1" }
+luoyin-runtime = { git = "https://github.com/wangjirong670/LuoYin.git", tag = "v0.1.1" }
+luoyin-daemon = { git = "https://github.com/wangjirong670/LuoYin.git", tag = "v0.1.1" }
 arboard = { version = "3", default-features = false, features = ["image-data"] }
 axum = "0.8"
-bytes = "1"
-chardetng = "0.1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
 clap = { version = "4", features = ["derive", "env"] }
 dotenvy = "0.15"
 dunce = "1"
-encoding_rs = "0.8"
-eventsource-stream = "0.2"
 futures = "0.3"
-gix = { version = "0.91", default-features = false, features = ["sha1", "revision", "blob-diff", "merge", "notes", "parallel", "max-control"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
-regex = "1"
-reqwest = { version = "0.12", default-features = false, features = ["stream", "json", "rustls-tls"] }
 rustyline = "15"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-sha2 = "0.10"
 thiserror = "2"
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "signal", "process", "io-util"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "signal", "io-util"] }
 tokio-util = "0.7"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 unicode-width = "0.2"
-url = "2"
 uuid = { version = "1", features = ["v4", "v5"] }
 
-[target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_JobObjects", "Win32_System_Threading"] }
-
-[target.'cfg(unix)'.dependencies]
-libc = "0.2"
+[dev-dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }

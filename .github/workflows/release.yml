@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing Git tag & Draft Release to attach prebuilt binaries to (e.g. v0.5.0)"
+        description: "Existing Git tag & Draft Release to attach prebuilt binaries to (e.g. v1.0.0)"
         required: true
         type: string
       publish:

@@ -4,9 +4,9 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::attachments::{AttachmentError, AttachmentStore, MAX_ATTACHMENT_BYTES};
-use crate::engine::ChatAttachmentRefInput;
-use crate::protocol::{AttachmentKind, AttachmentRef};
+use luoyin_daemon::ChatAttachmentRefInput;
+use luoyin_runtime::attachments::{AttachmentError, AttachmentStore, MAX_ATTACHMENT_BYTES};
+use luoyin_runtime::{AttachmentKind, AttachmentRef};
 
 /// Converts staged attachments into the existing `ChatTurnInput.attachments` input shape
 /// (the engine resolves each entry through `AttachmentStore.describe_existing`).
@@ -23,7 +23,10 @@ pub(crate) fn pending_to_turn_inputs(pending: &[AttachmentRef]) -> Vec<ChatAttac
 /// Stages an attachment unless the same content-addressed id is already pending.
 /// Returns `true` when the attachment was newly staged.
 pub(crate) fn stage_attachment(pending: &mut Vec<AttachmentRef>, att: AttachmentRef) -> bool {
-    if pending.iter().any(|existing| existing.id == att.id) {
+    if pending
+        .iter()
+        .any(|existing| existing.id == att.id || existing.sha256 == att.sha256)
+    {
         return false;
     }
     pending.push(att);
@@ -45,7 +48,6 @@ fn attachment_kind_label(kind: AttachmentKind) -> &'static str {
     match kind {
         AttachmentKind::Image => "图片",
         AttachmentKind::File => "文件",
-        AttachmentKind::Folder => "目录",
     }
 }
 
@@ -95,8 +97,7 @@ pub(crate) fn save_local_file(
     }
     if meta.len() > MAX_ATTACHMENT_BYTES as u64 {
         return Err(AttachmentError::TooLarge {
-            max: MAX_ATTACHMENT_BYTES,
-            actual: usize::try_from(meta.len()).unwrap_or(usize::MAX),
+            size: usize::try_from(meta.len()).unwrap_or(usize::MAX),
         }
         .to_string());
     }
@@ -107,7 +108,7 @@ pub(crate) fn save_local_file(
         .and_then(|name| name.to_str())
         .unwrap_or("attachment");
     store
-        .save(filename, None, &bytes)
+        .save_bytes(filename, None, &bytes)
         .map_err(|err| err.to_string())
 }
 
@@ -148,7 +149,7 @@ pub(crate) fn stage_clipboard_png(
     };
     let store = AttachmentStore::new(data_dir);
     let att = store
-        .save("clipboard.png", Some("image/png"), png_bytes)
+        .save_bytes("clipboard.png", Some("image/png"), png_bytes)
         .map_err(|err| err.to_string())?;
     let newly = stage_attachment(pending, att.clone());
     Ok((att, newly))
@@ -269,7 +270,7 @@ fn at_reference_metadata_error_notice(
 /// Stages local `@path` file references found in a user line.
 ///
 /// Namespaced references (`@source:`, `@plugin:`, `@case:`, `@primary:`) stay in the text
-/// for the model to read with `read_source` / `case_read`. Returns user-facing notices.
+/// for the model to read with `read_source` / `ledger_read`. Returns user-facing notices.
 pub(crate) fn stage_at_reference_files(
     line: &str,
     cwd: &Path,
@@ -329,7 +330,7 @@ pub(crate) fn stage_at_reference_files(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::protocol::AttachmentKind;
+    use luoyin_runtime::AttachmentKind;
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -381,14 +382,14 @@ mod tests {
         assert_eq!(abs_att.mime_type, "image/png");
         assert_eq!(abs_att.filename, "化验 单.png");
         assert_eq!(abs_att.bytes, sample_png_bytes().len() as u64);
-        assert!(data_dir.join("attachments").join(&abs_att.id).is_file());
+        assert!(AttachmentStore::new(&data_dir).load_bytes(&abs_att.id).is_ok());
         assert_eq!(pending.len(), 1);
 
         // Relative path (resolved against cwd passed by the caller) and sha256 dedup.
         let (rel_att, newly_again) =
             attach_local_file(&mut pending, Some(&data_dir), &tmp.path, "化验 单.png").unwrap();
         assert!(!newly_again);
-        assert_eq!(rel_att.id, abs_att.id);
+        assert_eq!(rel_att.sha256, abs_att.sha256);
         assert_eq!(pending.len(), 1);
     }
 
@@ -418,7 +419,7 @@ mod tests {
         drop(file);
         let oversize = attach_local_file(&mut pending, Some(&data_dir), &tmp.path, "huge.bin")
             .expect_err("oversize");
-        assert!(oversize.contains("上限"), "{oversize}");
+        assert!(oversize.contains("超限"), "{oversize}");
         assert!(pending.is_empty());
         assert!(!data_dir.join("attachments").exists());
     }
@@ -437,7 +438,7 @@ mod tests {
         let rendered = format_pending_attachments(&pending);
         assert!(rendered.contains("已暂存附件（1）"));
         assert!(rendered.contains("report.md"));
-        assert!(rendered.contains("text/markdown"));
+        assert!(rendered.contains("text/plain"));
         assert!(rendered.contains(&att.id.chars().take(12).collect::<String>()));
 
         let inputs = pending_to_turn_inputs(&pending);
@@ -458,7 +459,7 @@ mod tests {
         assert_eq!(att.kind, AttachmentKind::Image);
         assert_eq!(att.mime_type, "image/png");
         assert_eq!(att.filename, "clipboard.png");
-        assert!(data_dir.join("attachments").join(&att.id).is_file());
+        assert!(AttachmentStore::new(&data_dir).load_bytes(&att.id).is_ok());
         assert_eq!(pending.len(), 1);
 
         let (_, newly_again) = stage_clipboard_png(&mut pending, Some(&data_dir), &png).unwrap();
@@ -525,10 +526,11 @@ mod tests {
         );
         assert_eq!(pending.len(), 1);
         assert_eq!(pending[0].filename, "a.md");
-        assert!(data_dir.join("attachments").join(&pending[0].id).is_file());
+        let (_, stored_bytes) = AttachmentStore::new(&data_dir)
+            .load_bytes(&pending[0].id)
+            .unwrap();
         assert!(notices.iter().all(|notice| !notice.contains("source:")));
-        let stored = fs::read_to_string(data_dir.join("attachments").join(&pending[0].id)).unwrap();
-        assert_eq!(stored, "LOCAL-AT-CONTENT");
+        assert_eq!(String::from_utf8(stored_bytes).unwrap(), "LOCAL-AT-CONTENT");
 
         // Quoted path with spaces stages too.
         let notices = stage_at_reference_files(
@@ -597,7 +599,7 @@ mod tests {
         );
         assert_eq!(pending.len(), 1);
         assert_eq!(pending[0].filename, "a.md");
-        assert!(data_dir.join("attachments").join(&pending[0].id).is_file());
+        assert!(AttachmentStore::new(&data_dir).load_bytes(&pending[0].id).is_ok());
 
         // Quoted missing path with spaces: same gentle not-found notice, nothing staged.
         let mut quoted_pending: Vec<AttachmentRef> = Vec::new();

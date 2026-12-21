@@ -112,12 +112,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "arrayvec"
-version = "0.7.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
-
-[[package]]
 name = "atomic-waker"
 version = "1.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -347,37 +341,30 @@ checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
 name = "clinical-os"
-version = "0.7.0"
+version = "1.0.0"
 dependencies = [
  "arboard",
  "axum",
- "bytes",
- "chardetng",
  "chrono",
  "clap",
  "dotenvy",
  "dunce",
- "encoding_rs",
- "eventsource-stream",
  "futures",
- "gix",
  "image",
- "libc",
- "regex",
+ "luoyin-daemon",
+ "luoyin-ledger",
+ "luoyin-runtime",
  "reqwest",
  "rustyline",
  "serde",
  "serde_json",
- "sha2",
  "thiserror",
  "tokio",
  "tokio-util",
  "tracing",
  "tracing-subscriber",
  "unicode-width",
- "url",
  "uuid",
- "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -1354,7 +1341,6 @@ dependencies = [
  "gix-zlib",
  "memmap2",
  "smallvec",
- "uluru",
 ]
 
 [[package]]
@@ -2123,6 +2109,70 @@ name = "lru-slab"
 version = "0.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4050469837a6ff301cd14c1f8f24f88549e6d548f24f64e2148eb0f72cebc51f"
+
+[[package]]
+name = "luoyin-daemon"
+version = "0.1.1"
+source = "git+https://github.com/wangjirong670/LuoYin.git?tag=v0.1.1#d8097d7257123779ebc70be1c92853bd7381babd"
+dependencies = [
+ "axum",
+ "bytes",
+ "chrono",
+ "clap",
+ "dunce",
+ "futures",
+ "gix",
+ "luoyin-ledger",
+ "luoyin-runtime",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+ "uuid",
+]
+
+[[package]]
+name = "luoyin-ledger"
+version = "0.1.1"
+source = "git+https://github.com/wangjirong670/LuoYin.git?tag=v0.1.1#d8097d7257123779ebc70be1c92853bd7381babd"
+dependencies = [
+ "chardetng",
+ "chrono",
+ "dunce",
+ "encoding_rs",
+ "gix",
+ "regex",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "uuid",
+]
+
+[[package]]
+name = "luoyin-runtime"
+version = "0.1.1"
+source = "git+https://github.com/wangjirong670/LuoYin.git?tag=v0.1.1#d8097d7257123779ebc70be1c92853bd7381babd"
+dependencies = [
+ "bytes",
+ "chrono",
+ "dunce",
+ "eventsource-stream",
+ "futures",
+ "luoyin-ledger",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "uuid",
+]
 
 [[package]]
 name = "matchers"
@@ -3237,15 +3287,6 @@ name = "typenum"
 version = "1.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
-
-[[package]]
-name = "uluru"
-version = "3.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7c8a2469e56e6e5095c82ccd3afb98dad95f7af7929aab6d8ba8d6e0f73657da"
-dependencies = [
- "arrayvec",
-]
 
 [[package]]
 name = "unicode-bom"

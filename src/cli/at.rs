@@ -5,7 +5,7 @@
 //! - `primary:<rel>` — primary `--source-dir` read-only source (`read_source` rel_path = `<rel>`);
 //! - `source:<alias>/<rel>` — named read-only source mount (`read_source` rel_path as-is);
 //! - `plugin:<name>/<rel>` — plugin read-only source mount (`read_source` rel_path as-is);
-//! - `case:<path>` — current case branch (or `main`) file (`case_read` path = `<path>`).
+//! - `case:<path>` — current ledger branch (or `main`) file (`ledger_read` path = `<path>`).
 
 use std::collections::BTreeSet;
 use std::fs;
