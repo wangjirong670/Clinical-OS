@@ -80,6 +80,7 @@ pub fn exit_code_for_error(err: &DaemonError) -> u8 {
         | DaemonError::InvalidInput { .. }
         | DaemonError::ProviderBuild(_) => EXIT_CONFIG_OR_USAGE,
         DaemonError::NotFound { .. } => EXIT_NOT_FOUND,
+        DaemonError::Forbidden { .. } => EXIT_POLICY_DENIED,
         DaemonError::Conflict { .. } => EXIT_CONFLICT,
         DaemonError::Ledger(lerr) => match lerr {
             LedgerError::VerificationFailed(_) => EXIT_VERIFICATION_FAILED,

@@ -4,6 +4,21 @@ All notable changes to **Clinical-OS** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] - 2026-12-21
+
+> **Kernel Maintenance Sync (`LuoYin v0.1.2`)**: Upgrades the embedded upstream kernel from `LuoYin v0.1.1` to [**`LuoYin v0.1.2`**](https://github.com/wangjirong670/LuoYin/releases/tag/v0.1.2) (`64bbdab`), bringing ledger lifecycle management, enhanced provider profile persistence, and full human-HTTP MCP/plugin management to Clinical-OS without altering clinical invariants or kernel extension slots.
+
+### Changed
+- **Upstream Kernel Upgrade (`Cargo.toml`, `Cargo.lock`)**: Pinned `luoyin-ledger`, `luoyin-runtime`, and `luoyin-daemon` to `LuoYin` `tag = "v0.1.2"` (`64bbdab`), inheriting:
+  - **Ledger lifecycle APIs**: out-of-repo `display_name` aliasing, read-only archive state with `409 ledger_archived` write guards, and unsealed-only ledger deletion (`403 ledger_has_sealed_history` on sealed ledgers) with orphan session cleanup (`PATCH`/`DELETE /api/ledgers/{ledger_id}`).
+  - **Provider configuration & profiles**: `api_key_env` resolution (`override > env > none`) with explicit `null`/empty clearing and zero plaintext echo, `context_window_tokens` & `auto_compact_percent` persistence wired to automatic compaction thresholds, and explicit `clear_reasoning_effort` clearing.
+  - **MCP & Plugins human-HTTP management**: full redacted `mcp_servers` status reporting, per-server MCP CRUD & JSON import (`GET/PUT/DELETE /api/mcp/servers*`, `POST /api/mcp/servers/import-json`) with incremental `env`/`headers` merge and `403 plugin_mcp_managed` protection; local plugin directory import, persisted enable/disable toggling coupled to skills/sources/plugin MCPs, uninstall, and hot reload (`GET/POST/PATCH/DELETE /api/plugins*`). All write endpoints remain strictly human-HTTP-only and excluded from LLM `ToolRegistry`.
+- **Reference CLI Adaptation (`src/cli/mod.rs`, `src/cli/commands.rs`)**: Mapped `DaemonError::Forbidden` to `EXIT_POLICY_DENIED` and aligned `/model set` `UpdateProviderConfigInput` fields with `LuoYin v0.1.2`.
+
+### Verification Baseline
+- `cargo clippy --locked --all-targets -- -D warnings` (0 warnings)
+- `cargo test --locked` (**30 passing distro & E2E tests**; underlying kernel verified by `LuoYin v0.1.2` workspace suite)
+
 ## [1.0.0] - 2026-12-21
 
 > **Reference Clinical Distribution #0 on `LuoYin v0.1.1` (Mechanism vs. Policy Separation)**: `v1.0.0` marks the architectural graduation of Clinical-OS from a self-contained monolith (permanently preserved at tag `v0.7.0`) into the reference clinical distribution built on the pure-Rust universal fact-ledger and thin cognitive kernel [**`LuoYin` (落印) `v0.1.1`**](https://github.com/wangjirong670/LuoYin). Distribution Rust code drops **89.1%** (`55,753` → `6,090` LOC; `83` → `18` files) while retaining full clinical invariants, dual clinical kernel slots, read-only diagnostics, and the low-friction Reference CLI.

@@ -96,8 +96,8 @@
 
 ## 三、工程形态与「明确不抄清单」
 
-### 当前形态（`v1.0.0` · 基于 `LuoYin v0.1.1` 的 0 号临床标准发行版）
-- **纯 Rust 前端无关临床发行版单二进制**：在编译期嵌入上游纯 Rust [`LuoYin v0.1.1`](https://github.com/wangjirong670/LuoYin) 通用内核（`luoyin-ledger` ⊂ `luoyin-runtime` ⊂ `luoyin-daemon`），自身仅维护临床装配层（`CLINICIAN.md`、`enable_plugin_author = true`、五组只读 `GET /api/doctor`）、Kernel Slot 1（`clinical_dose_unit` 跨科室确定性单位/体重剂量核对器，支持实时 `source_sha256`）、Kernel Slot 2（`ClinicalGatePolicy` 只收紧审计策略，校验 `X-Clinical-Encounter` 与红字冲正理由）以及轻量医生参考 CLI（`src/cli/*`：流式内联 REPL 含 `/timeline`、`/copy`、`/export`、`/attach`、`Ctrl+V`/`Alt+V` 剪贴板贴图、`@` 四命名空间路径补全、`/clinician`、`/doctor`、`/<skill>`；无头 `-p`；0-LLM 确定性原子子命令）。
+### 当前形态（`v1.0.1` · 基于 `LuoYin v0.1.2` 的 0 号临床标准发行版）
+- **纯 Rust 前端无关临床发行版单二进制**：在编译期嵌入上游纯 Rust [`LuoYin v0.1.2`](https://github.com/wangjirong670/LuoYin) 通用内核（`luoyin-ledger` ⊂ `luoyin-runtime` ⊂ `luoyin-daemon`），自身仅维护临床装配层（`CLINICIAN.md`、`enable_plugin_author = true`、五组只读 `GET /api/doctor`）、Kernel Slot 1（`clinical_dose_unit` 跨科室确定性单位/体重剂量核对器，支持实时 `source_sha256`）、Kernel Slot 2（`ClinicalGatePolicy` 只收紧审计策略，校验 `X-Clinical-Encounter` 与红字冲正理由）以及轻量医生参考 CLI（`src/cli/*`：流式内联 REPL 含 `/timeline`、`/copy`、`/export`、`/attach`、`Ctrl+V`/`Alt+V` 剪贴板贴图、`@` 四命名空间路径补全、`/clinician`、`/doctor`、`/<skill>`；无头 `-p`；0-LLM 确定性原子子命令）。
 - **机制与策略边界**：领域中立的账本、三灯门禁、Agent 循环、多模型档案、只读 `subagent` 与 MCP 观察总线由上游 `LuoYin` 单一真源承载；面向临床的交互前端（参考 CLI / Clinical-OS Studio / 任意第三方客户端）经由开放 HTTP/SSE JSON API（`/api/ledgers/*`、`/api/chat`、`/api/provider/*`、`/api/operator`、`/api/doctor`）完全解耦。
 - **三大标准上游 LLM 协议 + 本地 Mock**：`openai-chat`、`openai-responses`、`anthropic-messages`（含 `LuoYin v0.1.1` 对本地 HTTP/1.0 推理服务流尾 TCP `RST` 容忍），外加离线确定性测试 Provider `mock`。
 

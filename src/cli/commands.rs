@@ -310,10 +310,15 @@ async fn handle_model_cmd(rest: &str, state: &mut ReplState) {
                 model: Some(parts[1].to_string()),
                 base_url: parts.get(2).map(|s| (*s).to_string()),
                 api_key: parts.get(3).map(|s| (*s).to_string()),
+                api_key_env: None,
                 clear_api_key: false,
                 max_tokens: None,
                 anthropic_version: None,
                 reasoning_effort: None,
+                clear_reasoning_effort: false,
+                context_window_tokens: None,
+                clear_context_window: false,
+                auto_compact_percent: None,
             };
             match state.engine.update_active_provider_config(input) {
                 Ok(view) => println!(
