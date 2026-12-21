@@ -29,7 +29,7 @@
 - **不污染业务文件**：工作分支内的病历正文保持纯净自由（Markdown / 纯文本），绝不为了迁就机器发明私有正文语法或塞入校验侧文件；校验结果绑定在当前分支 HEAD Commit SHA 上（提交一变，旧校验自动过期）。
 - **客观证据边界**：凡可由确定性代码独立复核的外部原始对象或可复算输出，均属客观证据（逐字引文校验、确定性公式算术、时间窗计算；**标题、链接、共识名本身不算证据**）。**多模态红线**：图片、扫描件与对话附件默认仅作人工智能模型观察参考，**绝不直接作为 🟢 绿灯依据**；只有经确定性文本抽取并锚定原件 `sha256` 的纯文本对象，方可进入 `verify_quote` 链路。
 - **工具即真源（确定性代码判三态）**：只有确定性代码能判定 `PASS / UNVERIFIED / FAIL`，模型只能调用验证工具、不得自宣结论，**绝不用正则或关键词去猜正文**。**缺源、原文件哈希变更或无工具校验覆盖一律诚实标 `UNVERIFIED`，严禁 fail-open 当作 `PASS`**。
-- **合前只核验当前主张快照**：`verify_quote` / `calc` / `date_diff` 是纯只读查询工具，不产生隐式校验副作用；需要验真的客观主张以纯值快照存入当前工作分支合并提案的 `proposal.claims`（连同声明时的 `declared_at_head`），由 `case_write` / `case_edit` 保存时即时确定性校验。合前预览、校验与合并只按当前 `proposal.claims` 对磁盘 live 文件重跑确定性校验（无提案或 `claims` 为空即 0 项），零折叠、逐条保留。若 `claims` 非空但声明后 HEAD 已推进且未刷新快照即视为过期：存在 `FAIL` 仍 🔴 硬阻断，无 `FAIL` 则诚实记为 🟡 `UNVERIFIED`（过期告警，需刷新快照或勾选知情强合）。
+- **合前只核验当前主张快照**：`verify_quote` / `calc` / `date_diff` 是纯只读查询工具，不产生隐式校验副作用；需要验真的客观主张以纯值快照存入当前工作分支合并提案的 `proposal.claims`（连同声明时的 `declared_at_head`），经 `ledger_propose` 显式声明。合前预览、校验与合并只按当前 `proposal.claims` 对磁盘 live 文件重跑确定性校验（无提案或 `claims` 为空即 0 项），零折叠、逐条保留。若 `claims` 非空但声明后 HEAD 已推进且未刷新快照即视为过期：存在 `FAIL` 仍 🔴 硬阻断，无 `FAIL` 则诚实记为 🟡 `UNVERIFIED`（过期告警，需刷新快照或勾选知情强合）。
 - **合前门禁三灯策略**：
   - **🟢 `PASS`**：本次客观校验全部通过 → 正常放行。
   - **🟡 `UNVERIFIED`**：拆清两类以防「黄灯疲劳」——
@@ -43,11 +43,11 @@
 - **“人”的留痕定义** = 本机 OS 账号 / 操作者标识 + 过账时间戳 + 内容哈希，仅作权责留痕。
 - **人工智能起草，人类拍板**：分支收尾时，由模型自动起草合并提案（PR 摘要与过账元数据）；人类只审高信噪比的 **变更 Diff + 红黄绿校验结果 + 预填提案**，微调或确认后执行合并，不当填表机。
 - **双父合并 + 引用 CAS 锁**：`MainGate` 推进 `refs/heads/main` 硬编码生成双父合并提交（使主账第一父链严格对应人工过账事件，不与工作分支中间草稿混杂），并通过 **`gix` 引用 CAS 锁事务**（`PreviousValue::MustExistAndMatch(current_main_id)`）推进，严禁回滚或覆写 `main` 历史。
-- **会计三分法过账语义（对照 IAS 8 / CAS 28）**：
-  - **正常发生 / 自然演化（`visit`）**：新增临床事实或病情随时间自然演变。
+- **会计三分法过账语义（`Posting-Kind`，对照 IAS 8 / CAS 28）**：
+  - **正常发生 / 自然演化（`entry`）**：新增临床事实或病情随时间自然演变（可选携带经校验的 `X-Clinical-Encounter: outpatient | follow-up | inpatient | emergency | consultation`）。
   - **估计变更（`estimate-change`）**：基于新检查或新证据更新临床判断（未来适用，不否定当初合理性）。
-  - **前期差错更正 / 红字冲正（`correction`）**：追溯作废原错误记录；须显式引用被冲正提交（`Corrects-Commit`，且物理校验目标必须位于 `main` 第一父链），原记录永久保留在 `main` 中不可抹除。
-- **双时间戳分离**：显式分离 **临床业务发生时间（`Occurred-At`）** 与 **过账时间**，避免补录延迟扭曲临床时间窗。
+  - **前期差错更正 / 红字冲正（`correction`）**：追溯作废原错误记录；须显式引用被冲正提交（`Corrects-Commit`，且物理校验目标必须位于 `main` 第一父链），并由 `ClinicalGatePolicy` 强制要求在 commit `body` 写明客观冲正依据；原记录永久保留在 `main` 中不可抹除。
+- **双时间戳分离**：显式分离 **临床业务发生时间（`Occurred-At`）** 与 **过账确认时间（`Confirmed-At`）**，避免补录延迟扭曲临床时间窗。
 
 > **不属于不变量（均可按需演进）**：具体 UI 形态、目录命名、性能优化手段、工作分支内部的文本组织方式。
 
@@ -63,8 +63,8 @@
 | **仓外会话库（Transcript）** | 完整对话流、思考流（`reasoning_content`）与工具原始轨迹以只读追加 `jsonl` 存在病例仓外的应用数据目录，**绝不塞进病例仓文件树污染 diff**。索引键使用病例仓内稳定 ID（防改名/换盘失联）；过账提交仅挂会话指针（`Session-Ref`）供溯源。 |
 
 - **纯 ODB 操作与内存干跑**：工作分支读写、试合并与三灯体检全程走 `gix` 纯 ODB（`edit_tree` / `merge_commits`）+ 内存覆盖层干跑（`enable_object_memory`），不切换磁盘工作目录、不产生垃圾悬空对象。
-- **校验报告存储**：复用 `gix` 原生 **notes** 对象（`refs/notes/clinical-verify`，附着于 Commit SHA），零污染病历文件树与 diff。
-- **过账元数据存储**：写入合并提交尾部的标准 **trailers**（`Clinical-Kind`、`Occurred-At`、`Corrects-Commit`、`Confirmed-By`、`Verified-Summary`、`Verified-Report-Sha256`、`Session-Ref`）。
+- **校验报告存储**：复用 `gix` 原生 **notes** 对象（`refs/notes/verify`，锚定于提案分支 HEAD `<merge_commit>^2`），零污染病历文件树与 diff。
+- **过账元数据存储**：写入合并提交尾部的标准 **trailers**（`Posting-Kind`、`Occurred-At`、`Corrects-Commit`、`Confirmed-By`、`Confirmed-At`、`Verified-Summary`、`Verified-Report-Sha256`、`Session-Ref` 及临床发行版 `X-Clinical-Encounter`）。
 - **合并后分支收尾**：因 `MainGate` 双父合并已由第二父永久锚定分支历史，合入 `main` 后默认删除已合工作分支引用，保持活跃分支列表清爽。
 
 ### B. 原址只读真源引擎
@@ -90,16 +90,16 @@
 
 - **Prompt Cache 静态前缀律**：固定前缀（`system` + 可选 `CLINICIAN.md` + `BTreeMap` 稳定工具序 + 稳定排序的 Skill 摘要索引）不可变；严禁将动态时间戳、可变 HEAD SHA 或整篇 Skill 正文塞进公共前缀。正常轮次仅尾部追加，仅 `normalize_history` 修复异常配对与显式 `/compact` 允许开启新 epoch。Anthropic 协议严守 2~3 个稳定 `cache_control: ephemeral` 断点，OpenAI Responses 绑定会话 `prompt_cache_key`。
 - **阶梯式压缩与派生视图定位**：逼近高水位或触发 `/compact` 时整段折叠压缩（完整原稿永久保留在仓外 JSONL）。**压缩摘要只是派生视图，绝不可当作账本事实引用**；引用临床事实仍须回读 `main`/工作分支或原源。
-- **有界工具返回与精确局部编辑**：自有只读工具超长时绝不静默截断，必须返回有界片段并显式告知总量与分页/收窄方法；病历修改提供 `case_edit`（`old_string` 必须唯一匹配，防长病历整文件重抄丢失旧史）。
+- **有界工具返回与精确局部编辑**：自有只读工具超长时绝不静默截断，必须返回有界片段并显式告知总量与分页/收窄方法；病历修改提供 `ledger_edit`（`old_string` 必须唯一匹配，防长病历整文件重抄丢失旧史）。
 
 ---
 
 ## 三、工程形态与「明确不抄清单」
 
-### 当前形态（`v0.7.0` · 核心冻结底座 + 开放前端 API 对齐）
-- **纯 Rust 前端无关内核单二进制**：核心引擎（`ledger` 含只读确定性 `timeline` 投影 / `source` / `agent` / `provider` 含持久化多模型档案与可选 `reasoning_effort` / `plugins` / `tools` / `mcp` / `engine`）+ 只读 `subagent` 上下文隔离（`ToolAccess::ReadOnly` 与 `model_profiles`）+ 极薄 `.mcp.json` MCP 客户端（Stdio / Streamable HTTP、系统级防孤儿进程管理、仓外 `mcp_outputs/` 落盘）+ 完整 HTTP/SSE JSON API 后端（`serve --port 0`、本地 CORS、时间线/导出/真源挂载/体检/医生偏好/MCP 重载/会话与多模型档案管理）+ 轻量参考 CLI 入口（流式内联 REPL 含 `/timeline`、`/copy`、`/export`、`/attach`、`Ctrl+V`/`Alt+V` 剪贴板贴图、`@` 四命名空间路径补全、`/clinician`、`/doctor`、`/<skill>`；无头 `-p`；0-LLM 确定性原子子命令）。最终前端形态（CLI / GUI / 多端客户端）尚未定型，严格属于非不变量并经由开放协议与核心解耦。
-- **核心封仓状态**：自 `v0.6.0` 起，纯 Rust 核心不变量与运行时内核保持封仓与默认只读维护态（仅修复真实暴露的 bug、违背不变量的缺陷或显式授权的增补，如 `v0.7.0` 开放前端 HTTP/SSE 协议对齐）。
-- **三大标准上游 LLM 协议 + 本地 Mock**：`openai-chat`（OpenAI Chat Completions）、`openai-responses`（OpenAI Responses API）、`anthropic-messages`（Anthropic Messages API），外加本地离线确定性测试 Provider `mock`。
+### 当前形态（`v1.0.0` · 基于 `LuoYin v0.1.1` 的 0 号临床标准发行版）
+- **纯 Rust 前端无关临床发行版单二进制**：在编译期嵌入上游纯 Rust [`LuoYin v0.1.1`](https://github.com/wangjirong670/LuoYin) 通用内核（`luoyin-ledger` ⊂ `luoyin-runtime` ⊂ `luoyin-daemon`），自身仅维护临床装配层（`CLINICIAN.md`、`enable_plugin_author = true`、五组只读 `GET /api/doctor`）、Kernel Slot 1（`clinical_dose_unit` 跨科室确定性单位/体重剂量核对器，支持实时 `source_sha256`）、Kernel Slot 2（`ClinicalGatePolicy` 只收紧审计策略，校验 `X-Clinical-Encounter` 与红字冲正理由）以及轻量医生参考 CLI（`src/cli/*`：流式内联 REPL 含 `/timeline`、`/copy`、`/export`、`/attach`、`Ctrl+V`/`Alt+V` 剪贴板贴图、`@` 四命名空间路径补全、`/clinician`、`/doctor`、`/<skill>`；无头 `-p`；0-LLM 确定性原子子命令）。
+- **机制与策略边界**：领域中立的账本、三灯门禁、Agent 循环、多模型档案、只读 `subagent` 与 MCP 观察总线由上游 `LuoYin` 单一真源承载；面向临床的交互前端（参考 CLI / Clinical-OS Studio / 任意第三方客户端）经由开放 HTTP/SSE JSON API（`/api/ledgers/*`、`/api/chat`、`/api/provider/*`、`/api/operator`、`/api/doctor`）完全解耦。
+- **三大标准上游 LLM 协议 + 本地 Mock**：`openai-chat`、`openai-responses`、`anthropic-messages`（含 `LuoYin v0.1.1` 对本地 HTTP/1.0 推理服务流尾 TCP `RST` 容忍），外加离线确定性测试 Provider `mock`。
 
 ### 明确不抄清单（防跑偏护栏）
 以下通用代码 Agent 或传统平台机制违背临床权责边界或过度复杂，**禁止引入 Clinical-OS 内核**：

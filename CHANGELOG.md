@@ -4,6 +4,35 @@ All notable changes to **Clinical-OS** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0] - 2026-12-21
+
+> **Reference Clinical Distribution #0 on `LuoYin v0.1.1` (Mechanism vs. Policy Separation)**: `v1.0.0` marks the architectural graduation of Clinical-OS from a self-contained monolith (permanently preserved at tag `v0.7.0`) into the reference clinical distribution built on the pure-Rust universal fact-ledger and thin cognitive kernel [**`LuoYin` (落印) `v0.1.1`**](https://github.com/wangjirong670/LuoYin). Distribution Rust code drops **89.1%** (`55,753` → `6,090` LOC; `83` → `18` files) while retaining full clinical invariants, dual clinical kernel slots, read-only diagnostics, and the low-friction Reference CLI.
+
+### Added
+- **Clinical Distro Assembly Layer (`src/distro/{mod,profile,server,doctor}.rs`)**:
+  - Wires `CLINICIAN.md` human-only preference snapshotting, `enable_plugin_author = true`, and objective `clinical_dose_unit` parameter-contract metadata into `luoyin_daemon::DaemonEngine::with_extensions(...)`.
+  - Layers five-group strictly read-only `GET` / `OPTIONS /api/doctor` diagnostics (with loopback/Tauri CORS, creating zero directories and leaking zero secrets) cleanly over `luoyin_daemon::build_router()`.
+- **Kernel Slot 1 · `clinical_dose_unit` (`src/distro/evaluators.rs`)**:
+  - Cross-specialty pure-math deterministic `CheckEvaluator` supporting `mode: "unit_convert"` (exact mass `ng/mcg/mg/g/kg` & volume `uL/mL/L`, rejecting cross-dimension conversions with `FAIL`) and `mode: "weight_dose"` (`weight_kg × dose_per_kg × doses_per_day` single/daily checks).
+  - Computes live `source_sha256` via `LiveSourceSha256` when `source_rel_path` is provided so TOCTOU re-checks anchor cleanly at `MainGate`; missing fields or unknown units always return `UNVERIFIED` (never fail-open).
+- **Kernel Slot 2 · `ClinicalGatePolicy` (`src/distro/policy.rs`)**:
+  - LSM-style restrict-only `GatePolicy` enforcing valid `X-Clinical-Encounter` values (`outpatient`, `follow-up`, `inpatient`, `emergency`, `consultation`) and requiring non-empty objective rationale in commit `body` for every red-ink reversal (`Posting-Kind: correction`).
+- **Live End-to-End Evaluation & Verbatim Trace Archive (`docs/v1.0-live-eval.md`, `docs/v1.0-live-eval.zh-CN.md`, `docs/eval/v1.0/*.json`)**:
+  - Published complete side-by-side live runs comparing `v0.7.0` cloud (`deepseek-flash`), `v1.0.0` cloud (`deepseek-flash`), and `v1.0.0` 100% local offline (`qwen4-35b-a3b-compact` on Strata) with verbatim prompts, reasoning traces, tool sequences, `rx_plan.md` drafts, replies, native `git notes --ref=verify`, `ClinicalGatePolicy` rejections, and `git log --first-parent` chains.
+
+### Changed
+- **Breaking — Full Alignment to Frozen `LuoYin` On-Disk ABI & HTTP/SSE Syscalls**:
+  - Migrated routes from `/api/cases/*` (`case_id`) to `/api/ledgers/*` (`ledger_id`), `/api/clinician` to `/api/operator` (still backed by `CLINICIAN.md`), `Posting-Kind: visit` to `Posting-Kind: entry` + optional `extra_trailers: [["X-Clinical-Encounter", "..."]]`, and Git Notes ref from `refs/notes/clinical-verify` to `refs/notes/verify` anchored on `<merge_commit>^2`. See the migration table in [`README.md`](README.md).
+- **Rust Edition & Toolchain**: Upgraded to Rust `edition = "2024"`, `rust-version = "1.95"`, pinned directly to `LuoYin` `tag = "v0.1.1"` (`d8097d7`, including trailing TCP `RST` tolerance for local HTTP/1.0 inference servers).
+- **Reference CLI Migration (`src/cli/*`)**: Migrated interactive REPL (`@` four-namespace completion, `Ctrl+V`/`Alt+V` clipboard PNG capture, `/attach`, `/copy`, `/export`, `/case`, `/branch`, `/review`, `/merge` with strict EOF cancel & explicit final confirmation, `/timeline`, `/model`, `/source`, `/clinician`, `/doctor`, `/mcp`, `/<skill>`), headless `-p`, and 0-LLM subcommands directly onto `luoyin_daemon::DaemonEngine`.
+- **CI Hardening (`.github/workflows/ci.yml`)**: Added `cargo clippy --locked --all-targets -- -D warnings` alongside `cargo test --locked` across Linux, Windows, and macOS.
+
+### Verification Baseline
+- `cargo clippy --locked --all-targets -- -D warnings` (0 warnings)
+- `cargo test --locked` (**30 passing distro & E2E tests** in this repository; underlying kernel invariants verified by `LuoYin v0.1.1` test suites)
+- Live cloud (`deepseek-flash`): `58 ms` boot, `38,163` input tokens (`-37.7%` vs `v0.7.0`), `92.6%` Prompt Cache hit rate, `13/13` zero-error tools, 🟢 `PASS 6/6`, `4/4` Slot 2 policy checks, native `git notes` verified.
+- Live local offline (`qwen4-35b-a3b-compact`): `61 ms` boot, 5/5 turns zero stream drops (`27.7–31.3 tok/s`), `10/10` zero-error tools, 🟡 `UNVERIFIED (5/1/0)` catching omitted `dose_unit` without fail-open, `4/4` Slot 2 policy checks, native `git notes` verified.
+
 ## [0.7.0] - 2026-12-19
 
 > **Open Frontend HTTP/SSE Parity & Multi-Provider Profiles**: Core clinical invariants and the frozen kernel boundary introduced in `v0.6.0` remain unchanged. `v0.7.0` completes the decoupled HTTP/SSE JSON API surface required by standalone desktop/web workbenches and adds multi-provider profile management, optional `reasoning_effort` passthrough, and deterministic tool enhancements.

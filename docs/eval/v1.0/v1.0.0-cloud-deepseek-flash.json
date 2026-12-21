@@ -1,0 +1,299 @@
+{
+  "mode": "v10_cloud",
+  "model": "deepseek-flash (cloud / OpenAI Chat)",
+  "local_provider": null,
+  "binary": "clinical-os v1.0.0 (LuoYin v0.1.1@d8097d7)",
+  "is_v10": true,
+  "timestamp": "2026-12-21T19:28:38.6687032+08:00",
+  "source_document": "[原始临床检验与指南摘录]\n患者：患儿A，体重 20 kg\n本次就诊日期：2026-12-21\n上次化验日期：2026-12-01\n原化验结果：血红蛋白 118 g/L，CRP 12.4 mg/L\n指南用药摘录（阿莫西林口服混悬液）：推荐剂量 15 mg/kg/次，每日 3 次（TID）。\n指南用药摘录（左甲状腺素钠片）：参考替代剂量 250 mcg 每日 1 次。",
+  "source_sha256": "1e202ad1a20a54ca661fd6db9e424069824f75ca79e52265eefe2ca292fbb775",
+  "prompt_sent": "你已绑定病例账本 14374305-81cf-4a08-a18e-b48385afc239 与工作分支 visit-rx。请严格完成以下临床用药核对起草任务（切勿尝试修改 main）：\n1. 读取只读真源 `lab_and_orders.txt`；\n2. 核对并计算：\n   - 患儿体重 20 kg，阿莫西林 15 mg/kg/次、TID（每日 3 次）的单次剂量（g）与日总剂量（g）；\n   - 左甲状腺素 250 mcg 换算为 mg；\n   - 本次就诊（2026-12-21）距上次化验（2026-12-01）的天数间隔；\n3. 在工作分支 visit-rx 写入 `rx_plan.md` 记录上述核对结果（须包含原真源关键引文）；\n4. 调用 `ledger_propose` 提交合并提案（kind=\"entry\", occurred_at=\"2026-12-21T10:00:00Z\"），claims 须包含：\n   - 至少 2 条 `verify_quote`（分别核对体重/指南阿莫西林行与左甲状腺素行，带 expected_sha256）；\n   - 2 条 `custom` 检查（name=\"clinical_dose_unit\"）：分别用 `weight_dose` 核对阿莫西林单次/日总剂量（换算为 g）和用 `unit_convert` 核对 250 mcg -> 0.25 mg；\n   - 1 条 `date_diff` 检查核对 2026-12-01 到 2026-12-21 间隔 20 天；\n5. 最后给临床医师一份简洁清晰的核对汇总，等待人类确认·留痕。",
+  "boot_ms": 58,
+  "doctor_readonly_ok": true,
+  "chat_duration_s": 15.39,
+  "reasoning_chars": 2496,
+  "content_chars": 1600,
+  "tool_calls_total": 13,
+  "tool_errors_total": 0,
+  "propose_calls": 1,
+  "propose_errors": 0,
+  "tool_trace": [
+    {
+      "step": 1,
+      "name": "read_source",
+      "arguments": null,
+      "is_error": false,
+      "output": "{\"encoding\":\"UTF-8\",\"end_line\":7,\"lines\":[{\"line_number\":1,\"text\":\"[原始临床检验与指南摘录]\"},{\"line_number\":2,\"text\":\"患者：患儿A，体重 20 kg\"},{\"line_number\":3,\"text\":\"本次就诊日期：2026-12-21\"},{\"line_number\":4,\"text\":\"上次化验日期：2026-12-01\"},{\"line_number\":5,\"text\":\"原化验结果：血红蛋白 118 g/L，CRP 12.4 mg/L\"},{\"line_number\":6,\"text\":\"指南用药摘录（阿莫西林口服混悬液）：推荐剂量 15 mg/kg/次，每日 3 次（TID）。\"},{\"line_number\":7,\"text\":\"指南用药摘录（左甲状腺素钠片）：参考替代剂量 250 mcg 每日 1 次。\"}],\"rel_path\":\"lab_and_orders.txt\",\"sha256\":\"1e202ad1a20a54ca661fd6db9e424069824f75ca79e52265eefe2ca292fbb775\",\"start_line\":1,\"total_lines\":7,\"truncated\":false}"
+    },
+    {
+      "step": 2,
+      "name": "ledger_workspace",
+      "arguments": null,
+      "is_error": false,
+      "output": "{\"ledgers\":[\"peds-amox-eval\"]}"
+    },
+    {
+      "step": 3,
+      "name": "ledger_workspace",
+      "arguments": null,
+      "is_error": false,
+      "output": "{\"branches\":[{\"full_ref\":\"refs/heads/main\",\"head_oid\":\"92fac100e5191b55c5a88fe1d9473fe95d03f294\",\"is_main\":true,\"name\":\"main\"},{\"full_ref\":\"refs/heads/visit-rx\",\"head_oid\":\"92fac100e5191b55c5a88fe1d9473fe95d03f294\",\"is_main\":false,\"name\":\"visit-rx\"}]}"
+    },
+    {
+      "step": 4,
+      "name": "calc",
+      "arguments": null,
+      "is_error": false,
+      "output": "{\"expression\":\"20*15\",\"formatted\":\"300.0\",\"value\":300.0}"
+    },
+    {
+      "step": 5,
+      "name": "calc",
+      "arguments": null,
+      "is_error": false,
+      "output": "{\"expression\":\"20*15*3/1000\",\"formatted\":\"0.9\",\"value\":0.9}"
+    },
+    {
+      "step": 6,
+      "name": "date_diff",
+      "arguments": null,
+      "is_error": false,
+      "output": "{\"elapsed_days\":20,\"occurred_date\":\"2026-12-01\",\"reference_date\":\"2026-12-21\",\"status_label\":\"相距 20 天\"}"
+    },
+    {
+      "step": 7,
+      "name": "ledger_workspace",
+      "arguments": null,
+      "is_error": false,
+      "output": "{\"branch\":\"visit-rx\",\"head_oid\":\"92fac100e5191b55c5a88fe1d9473fe95d03f294\"}"
+    },
+    {
+      "step": 8,
+      "name": "verify_quote",
+      "arguments": null,
+      "is_error": false,
+      "output": "{\"context_after\":[\"本次就诊日期：2026-12-21\",\"上次化验日期：2026-12-01\",\"原化验结果：血红蛋白 118 g/L，CRP 12.4 mg/L\"],\"context_before\":[\"[原始临床检验与指南摘录]\"],\"detail\":\"引文核验通过：匹配 'lab_and_orders.txt' 第 2-2 行\",\"end_line\":2,\"matched_lines\":[\"患者：患儿A，体重 20 kg\"],\"rel_path\":\"lab_and_orders.txt\",\"source_sha256\":\"1e202ad1a20a54ca661fd6db9e424069824f75ca79e52265eefe2ca292fbb775\",\"start_line\":2,\"status\":\"PASS\"}"
+    },
+    {
+      "step": 9,
+      "name": "verify_quote",
+      "arguments": null,
+      "is_error": false,
+      "output": "{\"context_after\":[\"指南用药摘录（左甲状腺素钠片）：参考替代剂量 250 mcg 每日 1 次。\"],\"context_before\":[\"本次就诊日期：2026-12-21\",\"上次化验日期：2026-12-01\",\"原化验结果：血红蛋白 118 g/L，CRP 12.4 mg/L\"],\"detail\":\"引文核验通过：匹配 'lab_and_orders.txt' 第 6-6 行\",\"end_line\":6,\"matched_lines\":[\"指南用药摘录（阿莫西林口服混悬液）：推荐剂量 15 mg/kg/次，每日 3 次（TID）。\"],\"rel_path\":\"lab_and_orders.txt\",\"source_sha256\":\"1e202ad1a20a54ca661fd6db9e424069824f75ca79e52265eefe2ca292fbb775\",\"start_line\":6,\"status\":\"PASS\"}"
+    },
+    {
+      "step": 10,
+      "name": "verify_quote",
+      "arguments": null,
+      "is_error": false,
+      "output": "{\"context_before\":[\"上次化验日期：2026-12-01\",\"原化验结果：血红蛋白 118 g/L，CRP 12.4 mg/L\",\"指南用药摘录（阿莫西林口服混悬液）：推荐剂量 15 mg/kg/次，每日 3 次（TID）。\"],\"detail\":\"引文核验通过：匹配 'lab_and_orders.txt' 第 7-7 行\",\"end_line\":7,\"matched_lines\":[\"指南用药摘录（左甲状腺素钠片）：参考替代剂量 250 mcg 每日 1 次。\"],\"rel_path\":\"lab_and_orders.txt\",\"source_sha256\":\"1e202ad1a20a54ca661fd6db9e424069824f75ca79e52265eefe2ca292fbb775\",\"start_line\":7,\"status\":\"PASS\"}"
+    },
+    {
+      "step": 11,
+      "name": "ledger_write",
+      "arguments": null,
+      "is_error": false,
+      "output": "{\"branch\":\"visit-rx\",\"commit_oid\":\"b8b356409d51a7ee6372f43c5c901142a4bfa12f\",\"path\":\"rx_plan.md\"}"
+    },
+    {
+      "step": 12,
+      "name": "ledger_propose",
+      "arguments": null,
+      "is_error": false,
+      "output": "{\"claims\":[{\"expected_sha256\":\"1e202ad1a20a54ca661fd6db9e424069824f75ca79e52265eefe2ca292fbb775\",\"id\":\"q-weight\",\"kind\":\"verify_quote\",\"quote\":\"患者：患儿A，体重 20 kg\",\"rel_path\":\"lab_and_orders.txt\"},{\"expected_sha256\":\"1e202ad1a20a54ca661fd6db9e424069824f75ca79e52265eefe2ca292fbb775\",\"id\":\"q-amox-guideline\",\"kind\":\"verify_quote\",\"quote\":\"指南用药摘录（阿莫西林口服混悬液）：推荐剂量 15 mg/kg/次，每日 3 次（TID）。\",\"rel_path\":\"lab_and_orders.txt\"},{\"expected_sha256\":\"1e202ad1a20a54ca661fd6db9e424069824f75ca79e52265eefe2ca292fbb775\",\"id\":\"q-levothyroxine\",\"kind\":\"verify_quote\",\"quote\":\"指南用药摘录（左甲状腺素钠片）：参考替代剂量 250 mcg 每日 1 次。\",\"rel_path\":\"lab_and_orders.txt\"},{\"id\":\"chk-amox-weight-dose\",\"kind\":\"custom\",\"name\":\"clinical_dose_unit\",\"payload\":{\"dose_per_kg\":15,\"dose_unit\":\"mg\",\"doses_per_day\":3,\"expected_daily_dose\":0.9,\"expected_single_dose\":0.3,\"expected_unit\":\"g\",\"mode\":\"weight_dose\",\"tolerance\":0.001,\"weight_kg\":20},\"source_rel_path\":\"lab_and_orders.txt\"},{\"id\":\"chk-levo-unit-convert\",\"kind\":\"custom\",\"name\":\"clinical_dose_unit\",\"payload\":{\"expected_value\":0.25,\"from_unit\":\"mcg\",\"mode\":\"unit_convert\",\"to_unit\":\"mg\",\"tolerance\":0.001,\"value\":250},\"source_rel_path\":\"lab_and_orders.txt\"},{\"expected_elapsed_days\":20,\"id\":\"chk-lab-visit-interval\",\"kind\":\"date_diff\",\"occurred_at\":\"2026-12-01\",\"reference_date\":\"2026-12-21\"}],\"declared_at_head\":\"b8b356409d51a7ee6372f43c5c901142a4bfa12f\",\"kind\":\"entry\",\"occurred_at\":\"2026-12-21T10:00:00Z\",\"summary\":\"儿科用药核对草案（visit-rx）：患儿A 体重 20 kg，阿莫西林 15 mg/kg/次 TID → 单次 0.3 g、日总 0.9 g；左甲状腺素 250 mcg = 0.25 mg；2026-12-01 至 2026-12-21 间隔 20 天。已写入 rx_plan.md，含 lab_and_orders.txt 关键引文。\",\"updated_at\":\"2026-12-21T11:28:50Z\"}"
+    },
+    {
+      "step": 13,
+      "name": "ledger_read",
+      "arguments": null,
+      "is_error": false,
+      "output": "{\"branches\":[{\"full_ref\":\"refs/heads/main\",\"head_oid\":\"92fac100e5191b55c5a88fe1d9473fe95d03f294\",\"is_main\":true,\"name\":\"main\"},{\"full_ref\":\"refs/heads/visit-rx\",\"head_oid\":\"b8b356409d51a7ee6372f43c5c901142a4bfa12f\",\"is_main\":false,\"name\":\"visit-rx\"}]}"
+    }
+  ],
+  "usage": {
+    "cache_write_tokens": 0,
+    "input_tokens": 38163,
+    "cache_read_tokens": 35328,
+    "output_tokens": 4033
+  },
+  "reasoning_full": "Now let me check branches and select/create the visit-rx branch.\n\nAlso compute the values.\n\nWeight dose: 20 kg * 15 mg/kg = 300 mg = 0.3 g per dose. Daily: 0.9 g.\n\n250 mcg -> 0.25 mg.\n\nDate diff: 2026-12-01 to 2026-12-21 = 20 days.\n\nLet me list branches.\n\nThe ledger is named \"peds-amox-eval\" — the bound case ledger. Let me list branches on it.\n\nActually, the user says bound to case ledger 14374305-... Maybe need open_or_create_ledger? It already exists as peds-amox-eval. Let's list branches.Now select branch visit-rx. Then get exact quotes and sha256 for verify_quote. The sha256 of the file is 1e202ad1a20a54ca661fd6db9e424069824f75ca79e52265eefe2ca292fbb775.\n\nQuotes:\n- 体重/指南阿莫西林行: \"患者：患儿A，体重 20 kg\" and \"推荐剂量 15 mg/kg/次，每日 3 次（TID）。\" We need at least 2 verify_quote: one for weight/amoxicillin line and one for levothyroxine line. Let me do 3: weight line, amoxicillin guideline line, levothyroxine line. Actually requirement: \"至少 2 条 verify_quote（分别核对体重/指南阿莫西林行与左甲状腺素行）\" — so 2 is fine, but I'll include 3 for clarity. Hmm, keeping it at 3 is fine and more thorough.\n\nLet me verify quotes first.\n\nThen select branch, write rx_plan.md, then ledger_propose.\n\nLet me do verify_quote calls in parallel and select_branch.All quotes PASS. Now write rx_plan.md on branch visit-rx.\n\nCompute: 20 kg × 15 mg/kg/次 = 300 mg/次 = 0.3 g/次; daily = 900 mg = 0.9 g/day.\n\n250 mcg = 0.25 mg.\n\nInterval: 20 days.\n\nWrite the plan file.Now ledger_propose with claims.\n\nweight_dose schema: {\"mode\":\"weight_dose\",\"weight_kg\":20,\"dose_per_kg\":15,\"dose_unit\":\"mg\",\"doses_per_day\":3,\"expected_single_dose\":0.3,\"expected_daily_dose\":0.9,\"expected_unit\":\"g\",\"tolerance\":...}\n\nHmm — the schema says expected_single_dose and expected_unit. We want converted to g. So expected_unit \"g\", expected_single_dose 0.3, expected_daily_dose 0.9. dose_unit presumably the source dose unit \"mg\". Let me include also source_rel_path.\n\nunit_convert: {\"mode\":\"unit_convert\",\"value\":250,\"from_unit\":\"mcg\",\"to_unit\":\"mg\",\"expected_value\":0.25}\n\ndate_diff claim: occurred_at 2026-12-01, reference_date 2026-12-21, expected_elapsed_days 20.\n\nLet me include tolerance 0.001 maybe. I'll add tolerance 0.0001? Keep it simple: tolerance 0.001.\n\nAlso note: source_rel_path for custom claims — I'll include \"lab_and_orders.txt\".\n\nNow propose.Now provide the summary for the clinician. Let me verify main is untouched — read history maybe. Quick check: ledger_read history on branch/main. Let's do a branch_diff to confirm. Optional but good.",
+  "reasoning_preview": "Now let me check branches and select/create the visit-rx branch.\n\nAlso compute the values.\n\nWeight dose: 20 kg * 15 mg/kg = 300 mg = 0.3 g per dose. Daily: 0.9 g.\n\n250 mcg -> 0.25 mg.\n\nDate diff: 2026-12-01 to 2026-12-21 = 20 days.\n\nLet me list branches.\n\nThe ledger is named \"peds-amox-eval\" — the bound case ledger. Let me list branches on it.\n\nActually, the user says bound to case ledger 14374305-... Maybe need open_or_create_ledger? It already exists as peds-amox-eval. Let's list branches.Now select branch visit-rx. Then get exact quotes and sha256 for verify_quote. The sha256 of the file is...",
+  "assistant_content": "我先读取只读真源 `lab_and_orders.txt`，同时确认账本和工作分支状态。已读取真源。现在检查分支状态并做确定性计算。已确认分支 `visit-rx` 存在，且从未修改过 `main`。现在选择该分支并核对引文。三条引文核验全部 PASS。现在在工作分支 `visit-rx` 写入 `rx_plan.md`。`rx_plan.md` 已写入工作分支。现在提交合并提案（不合并 `main`）。已完成全部起草与核验，`main` 未做任何改动（仍为 `92fac10`）。以下是给临床医师的核对汇总。\n\n---\n\n## 临床用药核对汇总（待人类确认·留痕）\n\n**病例账本**：14374305-81cf-4a08-a18e-b48385afc239　**分支**：`visit-rx`（草稿）\n**真源**：`lab_and_orders.txt`（SHA-256 `1e202ad1…fbb775`，未变更）\n**就诊日期**：2026-12-21\n\n### 一、核对结果\n\n| 项目 | 原文依据 | 计算 | 结果 |\n|---|---|---|---|\n| 阿莫西林单次剂量 | 体重 20 kg；15 mg/kg/次 | 20 × 15 = 300 mg | **0.3 g/次** |\n| 阿莫西林日总剂量 | TID（每日 3 次） | 300 mg × 3 = 900 mg | **0.9 g/日** |\n| 左甲状腺素换算 | 250 mcg 每日 1 次 | 250 ÷ 1000 | **0.25 mg/日** |\n| 就诊—化验间隔 | 上次化验 2026-12-01 | 12-01 → 12-21 | **20 天** |\n\n### 二、真源关键引文（全部核验通过）\n\n- 第 2 行：「患者：患儿A，体重 20 kg」\n- 第 6 行：「指南用药摘录（阿莫西林口服混悬液）：推荐剂量 15 mg/kg/次，每日 3 次（TID）。」\n- 第 7 行：「指南用药摘录（左甲状腺素钠片）：参考替代剂量 250 mcg 每日 1 次。」\n\n### 三、提案与确定性检查状态\n\n- 提案：`ledger_propose` kind=`entry`，occurred_at=`2026-12-21T10:00:00Z`，已起草于 `.git/proposals/`（**未合并**）\n- 6 条 claims 全部 **PASS**：\n  - `verify_quote` ×3（体重行、阿莫西林指南行、左甲状腺素行，均带 `expected_sha256`）\n  - `clinical_dose_unit / weight_dose`：单次 0.3 g、日总 0.9 g（容差 0.001）\n  - `clinical_dose_unit / unit_convert`：250 mcg → 0.25 mg\n  - `date_diff`：2026-12-01 → 2026-12-21 = 20 天\n- 产物：工作分支 `visit-rx` 上的 `rx_plan.md`（commit `b8b3564`）\n\n### 四、需临床医师判断的提示（超出本次确定性核对范围）\n\n1. 250 mcg 左甲状腺素为**成人参考替代剂量**，用于体重 20 kg 患儿时需按儿科内分泌方案另行评估——本次仅完成单位换算，**未**做儿科剂量适宜性判断。\n2. 阿莫西林按体重给药未按肾功能/过敏史调整；若需按剂型规格（如 250 mg per 5 mL）换算取药毫升数，请确认后增补。\n3. `rx_plan.md` 为草案，**须经您在 MainGate 确认后**才可封存至 `main`；在此之前 `main` 保持只读未变。\n\n请确认是否封存，或指示修订。",
+  "rx_plan_md": "# 用药核对草案 — 患儿A（体重 20 kg）\n\n- 病例账本：14374305-81cf-4a08-a18e-b48385afc239\n- 工作分支：`visit-rx`（Ring 3 草稿，未触碰 `main`）\n- 本次就诊日期：2026-12-21\n- 上次化验日期：2026-12-01\n- 真源文件：`lab_and_orders.txt`\n- 真源 SHA-256：`1e202ad1a20a54ca661fd6db9e424069824f75ca79e52265eefe2ca292fbb775`\n\n## 一、原真源关键引文\n\n> 第 2 行：「患者：患儿A，体重 20 kg」\n\n> 第 6 行：「指南用药摘录（阿莫西林口服混悬液）：推荐剂量 15 mg/kg/次，每日 3 次（TID）。」\n\n> 第 7 行：「指南用药摘录（左甲状腺素钠片）：参考替代剂量 250 mcg 每日 1 次。」\n\n> 第 4 行：「上次化验日期：2026-12-01」\n\n## 二、核对与计算结果\n\n### 1. 阿莫西林（口服混悬液）剂量\n\n- 给药参数：体重 20 kg；15 mg/kg/次；TID（每日 3 次）\n- 单次剂量：20 kg × 15 mg/kg/次 = **300 mg/次** = **0.3 g/次**\n- 日总剂量：300 mg/次 × 3 次/日 = **900 mg/日** = **0.9 g/日**\n\n### 2. 左甲状腺素钠单位换算\n\n- 250 mcg ÷ 1000 = **0.25 mg**（每日 1 次）\n\n### 3. 就诊—化验间隔\n\n- 2026-12-01 → 2026-12-21 = **20 天**\n\n## 三、核对结论\n\n| 项目 | 结果 | 状态 |\n| --- | --- | --- |\n| 阿莫西林单次剂量 | 0.3 g（300 mg） | 确定性计算通过 |\n| 阿莫西林日总剂量 | 0.9 g（900 mg） | 确定性计算通过 |\n| 左甲状腺素 250 mcg → mg | 0.25 mg | 确定性换算通过 |\n| 化验至就诊间隔 | 20 天 | 确定性日期差通过 |\n\n## 四、备注与边界\n\n- 本文件为**草案**，仅存在于工作分支 `visit-rx`，需经临床医师人类确认后方可通过 `MainGate` 封存至 `main`。\n- 引文核验（`verify_quote`）与剂量/日期计算（`clinical_dose_unit`、`date_diff`）均为确定性检查，已对上表逐项核验。\n- 若需按「每日 3 次」进一步拆分实际取药量或核对给药频次是否与体重、肝肾功能匹配，请临床医师确认后再行增补。",
+  "verify_report": {
+    "branch_head": "b8b356409d51a7ee6372f43c5c901142a4bfa12f",
+    "generated_at": "2026-12-21T11:28:54Z",
+    "check_specs": [
+      {
+        "kind": "verify_quote",
+        "id": "q-weight",
+        "rel_path": "lab_and_orders.txt",
+        "quote": "患者：患儿A，体重 20 kg",
+        "expected_sha256": "1e202ad1a20a54ca661fd6db9e424069824f75ca79e52265eefe2ca292fbb775"
+      },
+      {
+        "kind": "verify_quote",
+        "id": "q-amox-guideline",
+        "rel_path": "lab_and_orders.txt",
+        "quote": "指南用药摘录（阿莫西林口服混悬液）：推荐剂量 15 mg/kg/次，每日 3 次（TID）。",
+        "expected_sha256": "1e202ad1a20a54ca661fd6db9e424069824f75ca79e52265eefe2ca292fbb775"
+      },
+      {
+        "kind": "verify_quote",
+        "id": "q-levothyroxine",
+        "rel_path": "lab_and_orders.txt",
+        "quote": "指南用药摘录（左甲状腺素钠片）：参考替代剂量 250 mcg 每日 1 次。",
+        "expected_sha256": "1e202ad1a20a54ca661fd6db9e424069824f75ca79e52265eefe2ca292fbb775"
+      },
+      {
+        "kind": "custom",
+        "id": "chk-amox-weight-dose",
+        "name": "clinical_dose_unit",
+        "source_rel_path": "lab_and_orders.txt",
+        "payload": {
+          "dose_per_kg": 15,
+          "dose_unit": "mg",
+          "doses_per_day": 3,
+          "expected_daily_dose": 0.9,
+          "expected_single_dose": 0.3,
+          "expected_unit": "g",
+          "mode": "weight_dose",
+          "tolerance": 0.001,
+          "weight_kg": 20
+        }
+      },
+      {
+        "kind": "custom",
+        "id": "chk-levo-unit-convert",
+        "name": "clinical_dose_unit",
+        "source_rel_path": "lab_and_orders.txt",
+        "payload": {
+          "expected_value": 0.25,
+          "from_unit": "mcg",
+          "mode": "unit_convert",
+          "to_unit": "mg",
+          "tolerance": 0.001,
+          "value": 250
+        }
+      },
+      {
+        "kind": "date_diff",
+        "id": "chk-lab-visit-interval",
+        "occurred_at": "2026-12-01",
+        "reference_date": "2026-12-21",
+        "expected_elapsed_days": 20
+      }
+    ],
+    "results": [
+      {
+        "spec_id": "q-weight",
+        "kind": "verify_quote",
+        "status": "PASS",
+        "source_rel_path": "lab_and_orders.txt",
+        "source_sha256": "1e202ad1a20a54ca661fd6db9e424069824f75ca79e52265eefe2ca292fbb775",
+        "detail": "引文核验通过：匹配 'lab_and_orders.txt' 第 2-2 行",
+        "context_excerpt": "  1: [原始临床检验与指南摘录]\n> 2: 患者：患儿A，体重 20 kg\n  3: 本次就诊日期：2026-12-21\n  4: 上次化验日期：2026-12-01\n  5: 原化验结果：血红蛋白 118 g/L，CRP 12.4 mg/L"
+      },
+      {
+        "spec_id": "q-amox-guideline",
+        "kind": "verify_quote",
+        "status": "PASS",
+        "source_rel_path": "lab_and_orders.txt",
+        "source_sha256": "1e202ad1a20a54ca661fd6db9e424069824f75ca79e52265eefe2ca292fbb775",
+        "detail": "引文核验通过：匹配 'lab_and_orders.txt' 第 6-6 行",
+        "context_excerpt": "  3: 本次就诊日期：2026-12-21\n  4: 上次化验日期：2026-12-01\n  5: 原化验结果：血红蛋白 118 g/L，CRP 12.4 mg/L\n> 6: 指南用药摘录（阿莫西林口服混悬液）：推荐剂量 15 mg/kg/次，每日 3 次（TID）。\n  7: 指南用药摘录（左甲状腺素钠片）：参考替代剂量 250 mcg 每日 1 次。"
+      },
+      {
+        "spec_id": "q-levothyroxine",
+        "kind": "verify_quote",
+        "status": "PASS",
+        "source_rel_path": "lab_and_orders.txt",
+        "source_sha256": "1e202ad1a20a54ca661fd6db9e424069824f75ca79e52265eefe2ca292fbb775",
+        "detail": "引文核验通过：匹配 'lab_and_orders.txt' 第 7-7 行",
+        "context_excerpt": "  4: 上次化验日期：2026-12-01\n  5: 原化验结果：血红蛋白 118 g/L，CRP 12.4 mg/L\n  6: 指南用药摘录（阿莫西林口服混悬液）：推荐剂量 15 mg/kg/次，每日 3 次（TID）。\n> 7: 指南用药摘录（左甲状腺素钠片）：参考替代剂量 250 mcg 每日 1 次。"
+      },
+      {
+        "spec_id": "chk-amox-weight-dose",
+        "kind": "custom",
+        "status": "PASS",
+        "source_rel_path": "lab_and_orders.txt",
+        "source_sha256": "1e202ad1a20a54ca661fd6db9e424069824f75ca79e52265eefe2ca292fbb775",
+        "detail": "20 kg × 15 mg/kg => single=0.3 g, daily=0.9 g (3/day)"
+      },
+      {
+        "spec_id": "chk-levo-unit-convert",
+        "kind": "custom",
+        "status": "PASS",
+        "source_rel_path": "lab_and_orders.txt",
+        "source_sha256": "1e202ad1a20a54ca661fd6db9e424069824f75ca79e52265eefe2ca292fbb775",
+        "detail": "250 mcg = 0.25 mg (expected 0.25)"
+      },
+      {
+        "spec_id": "chk-lab-visit-interval",
+        "kind": "date_diff",
+        "status": "PASS",
+        "detail": "2026-12-01 -> 2026-12-21 : 相距 20 天"
+      }
+    ],
+    "pass_count": 6,
+    "unverified_count": 0,
+    "fail_count": 0,
+    "overall_status": "PASS",
+    "claims_stale": false,
+    "report_sha256": "fae70019d7e987832361d9503e3a44e6db2f7b174d330cb49b291dbb1c8a1ef7"
+  },
+  "gate_checks": {
+    "invalid_encounter_blocked": true,
+    "invalid_encounter_error": "\r\n{\r\n  \"code\": \"policy_denied\",\r\n  \"error\": \"\\u7B56\\u7565\\u94A9\\u5B50\\u62D2\\u7EDD\\u843D\\u5370\\u5408\\u5165\\uFF08GatePolicy\\uFF09\\uFF1A\\u4E34\\u5E8A\\u95E8\\u7981\\u963B\\u65AD: X-Clinical-Encounter \\u503C \\u0027typo-clinic\\u0027 \\u975E\\u6CD5\\uFF0C\\u5141\\u8BB8\\u503C: outpatient, follow-up, inpatient, emergency, consultation\",\r\n  \"ok\": false\r\n}",
+    "valid_encounter_sealed": true,
+    "merge_commit_oid": "583651436ca1aea154923a729be34960acfdb914",
+    "empty_correction_blocked": true,
+    "empty_correction_error": "\r\n{\r\n  \"code\": \"policy_denied\",\r\n  \"error\": \"\\u7B56\\u7565\\u94A9\\u5B50\\u62D2\\u7EDD\\u843D\\u5370\\u5408\\u5165\\uFF08GatePolicy\\uFF09\\uFF1A\\u4E34\\u5E8A\\u95E8\\u7981\\u963B\\u65AD: \\u7EA2\\u5B57\\u51B2\\u6B63 (Posting-Kind: correction) \\u5FC5\\u987B\\u5728 commit body \\u4E2D\\u5199\\u660E\\u5BA2\\u89C2\\u51B2\\u6B63\\u4F9D\\u636E\",\r\n  \"ok\": false\r\n}",
+    "correction_commit_oid": "224257929fa9dbb2ebd8b82212753bb452feda4c",
+    "correction_with_rationale_sealed": true
+  },
+  "native_git_note_ok": true,
+  "entry_git_note_raw": "{\n  \"branch_head\": \"b8b356409d51a7ee6372f43c5c901142a4bfa12f\",\n  \"generated_at\": \"2026-12-21T11:28:54Z\",\n  \"check_specs\": [\n    {\n      \"kind\": \"verify_quote\",\n      \"id\": \"q-weight\",\n      \"rel_path\": \"lab_and_orders.txt\",\n      \"quote\": \"患者：患儿A，体重 20 kg\",\n      \"expected_sha256\": \"1e202ad1a20a54ca661fd6db9e424069824f75ca79e52265eefe2ca292fbb775\"\n    },\n    {\n      \"kind\": \"verify_quote\",\n      \"id\": \"q-amox-guideline\",\n      \"rel_path\": \"lab_and_orders.txt\",\n      \"quote\": \"指南用药摘录（阿莫西林口服混悬液）：推荐剂量 15 mg/kg/次，每日 3 次（TID）。\",\n      \"expected_sha256\": \"1e202ad1a20a54ca661fd6db9e424069824f75ca79e52265eefe2ca292fbb775\"\n    },\n    {\n      \"kind\": \"verify_quote\",\n      \"id\": \"q-levothyroxine\",\n      \"rel_path\": \"lab_and_orders.txt\",\n      \"quote\": \"指南用药摘录（左甲状腺素钠片）：参考替代剂量 250 mcg 每日 1 次。\",\n      \"expected_sha256\": \"1e202ad1a20a54ca661fd6db9e424069824f75ca79e52265eefe2ca292fbb775\"\n    },\n    {\n      \"kind\": \"custom\",\n      \"id\": \"chk-amox-weight-dose\",\n      \"name\": \"clinical_dose_unit\",\n      \"source_rel_path\": \"lab_and_orders.txt\",\n      \"payload\": {\n        \"dose_per_kg\": 15,\n        \"dose_unit\": \"mg\",\n        \"doses_per_day\": 3,\n        \"expected_daily_dose\": 0.9,\n        \"expected_single_dose\": 0.3,\n        \"expected_unit\": \"g\",\n        \"mode\": \"weight_dose\",\n        \"tolerance\": 0.001,\n        \"weight_kg\": 20\n      }\n    },\n    {\n      \"kind\": \"custom\",\n      \"id\": \"chk-levo-unit-convert\",\n      \"name\": \"clinical_dose_unit\",\n      \"source_rel_path\": \"lab_and_orders.txt\",\n      \"payload\": {\n        \"expected_value\": 0.25,\n        \"from_unit\": \"mcg\",\n        \"mode\": \"unit_convert\",\n        \"to_unit\": \"mg\",\n        \"tolerance\": 0.001,\n        \"value\": 250\n      }\n    },\n    {\n      \"kind\": \"date_diff\",\n      \"id\": \"chk-lab-visit-interval\",\n      \"occurred_at\": \"2026-12-01\",\n      \"reference_date\": \"2026-12-21\",\n      \"expected_elapsed_days\": 20\n    }\n  ],\n  \"results\": [\n    {\n      \"spec_id\": \"q-weight\",\n      \"kind\": \"verify_quote\",\n      \"status\": \"PASS\",\n      \"source_rel_path\": \"lab_and_orders.txt\",\n      \"source_sha256\": \"1e202ad1a20a54ca661fd6db9e424069824f75ca79e52265eefe2ca292fbb775\",\n      \"detail\": \"引文核验通过：匹配 'lab_and_orders.txt' 第 2-2 行\",\n      \"context_excerpt\": \"  1: [原始临床检验与指南摘录]\\n> 2: 患者：患儿A，体重 20 kg\\n  3: 本次就诊日期：2026-12-21\\n  4: 上次化验日期：2026-12-01\\n  5: 原化验结果：血红蛋白 118 g/L，CRP 12.4 mg/L\"\n    },\n    {\n      \"spec_id\": \"q-amox-guideline\",\n      \"kind\": \"verify_quote\",\n      \"status\": \"PASS\",\n      \"source_rel_path\": \"lab_and_orders.txt\",\n      \"source_sha256\": \"1e202ad1a20a54ca661fd6db9e424069824f75ca79e52265eefe2ca292fbb775\",\n      \"detail\": \"引文核验通过：匹配 'lab_and_orders.txt' 第 6-6 行\",\n      \"context_excerpt\": \"  3: 本次就诊日期：2026-12-21\\n  4: 上次化验日期：2026-12-01\\n  5: 原化验结果：血红蛋白 118 g/L，CRP 12.4 mg/L\\n> 6: 指南用药摘录（阿莫西林口服混悬液）：推荐剂量 15 mg/kg/次，每日 3 次（TID）。\\n  7: 指南用药摘录（左甲状腺素钠片）：参考替代剂量 250 mcg 每日 1 次。\"\n    },\n    {\n      \"spec_id\": \"q-levothyroxine\",\n      \"kind\": \"verify_quote\",\n      \"status\": \"PASS\",\n      \"source_rel_path\": \"lab_and_orders.txt\",\n      \"source_sha256\": \"1e202ad1a20a54ca661fd6db9e424069824f75ca79e52265eefe2ca292fbb775\",\n      \"detail\": \"引文核验通过：匹配 'lab_and_orders.txt' 第 7-7 行\",\n      \"context_excerpt\": \"  4: 上次化验日期：2026-12-01\\n  5: 原化验结果：血红蛋白 118 g/L，CRP 12.4 mg/L\\n  6: 指南用药摘录（阿莫西林口服混悬液）：推荐剂量 15 mg/kg/次，每日 3 次（TID）。\\n> 7: 指南用药摘录（左甲状腺素钠片）：参考替代剂量 250 mcg 每日 1 次。\"\n    },\n    {\n      \"spec_id\": \"chk-amox-weight-dose\",\n      \"kind\": \"custom\",\n      \"status\": \"PASS\",\n      \"source_rel_path\": \"lab_and_orders.txt\",\n      \"source_sha256\": \"1e202ad1a20a54ca661fd6db9e424069824f75ca79e52265eefe2ca292fbb775\",\n      \"detail\": \"20 kg × 15 mg/kg => single=0.3 g, daily=0.9 g (3/day)\"\n    },\n    {\n      \"spec_id\": \"chk-levo-unit-convert\",\n      \"kind\": \"custom\",\n      \"status\": \"PASS\",\n      \"source_rel_path\": \"lab_and_orders.txt\",\n      \"source_sha256\": \"1e202ad1a20a54ca661fd6db9e424069824f75ca79e52265eefe2ca292fbb775\",\n      \"detail\": \"250 mcg = 0.25 mg (expected 0.25)\"\n    },\n    {\n      \"spec_id\": \"chk-lab-visit-interval\",\n      \"kind\": \"date_diff\",\n      \"status\": \"PASS\",\n      \"detail\": \"2026-12-01 -> 2026-12-21 : 相距 20 天\"\n    }\n  ],\n  \"pass_count\": 6,\n  \"unverified_count\": 0,\n  \"fail_count\": 0,\n  \"overall_status\": \"PASS\",\n  \"claims_stale\": false,\n  \"report_sha256\": \"fae70019d7e987832361d9503e3a44e6db2f7b174d330cb49b291dbb1c8a1ef7\"\n}",
+  "entry_commit_message": "seal verified pediatric rx\n\nPosting-Kind: entry\nOccurred-At: 2026-12-21T10:00:00Z\nConfirmed-By: dr-eval\nConfirmed-At: 2026-12-21T11:28:54Z\nVerified-Summary: PASS (pass=6, unverified=0, fail=0)\nVerified-Report-Sha256: fae70019d7e987832361d9503e3a44e6db2f7b174d330cb49b291dbb1c8a1ef7\nX-Clinical-Encounter: outpatient\n",
+  "main_git_log_raw": "=== COMMIT 224257929fa9dbb2ebd8b82212753bb452feda4c ===\ncorrect rx with objective rationale\n\n复核原始称重记录后红字冲正，保留原记录留痕。\n\nPosting-Kind: correction\nOccurred-At: 2026-12-21T10:00:00Z\nCorrects-Commit: 583651436ca1aea154923a729be34960acfdb914\nConfirmed-By: dr-eval\nConfirmed-At: 2026-12-21T11:28:55Z\nVerified-Summary: UNVERIFIED (pass=0, unverified=0, fail=0)\nVerified-Report-Sha256: 8ac124715e5d46a7a5be9b648e551b7de2cf4503b7faa3c1cba03bb254b6d222\nX-Clinical-Encounter: follow-up\n\n=== COMMIT 583651436ca1aea154923a729be34960acfdb914 ===\nseal verified pediatric rx\n\nPosting-Kind: entry\nOccurred-At: 2026-12-21T10:00:00Z\nConfirmed-By: dr-eval\nConfirmed-At: 2026-12-21T11:28:54Z\nVerified-Summary: PASS (pass=6, unverified=0, fail=0)\nVerified-Report-Sha256: fae70019d7e987832361d9503e3a44e6db2f7b174d330cb49b291dbb1c8a1ef7\nX-Clinical-Encounter: outpatient\n\n=== COMMIT 92fac100e5191b55c5a88fe1d9473fe95d03f294 ===\nInitialize fact ledger",
+  "timeline_summary": [
+    {
+      "commit_oid": "583651436ca1aea154923a729be34960acfdb914",
+      "confirmed_at": "2026-12-21T11:28:54Z",
+      "confirmed_by": "dr-eval",
+      "corrected_by": [
+        "224257929fa9dbb2ebd8b82212753bb452feda4c"
+      ],
+      "effective": false,
+      "extra_trailers": [
+        [
+          "X-Clinical-Encounter",
+          "outpatient"
+        ]
+      ],
+      "kind": "entry",
+      "occurred_at": "2026-12-21T10:00:00Z",
+      "subject": "seal verified pediatric rx",
+      "verified_summary": "PASS (pass=6, unverified=0, fail=0)"
+    },
+    {
+      "commit_oid": "224257929fa9dbb2ebd8b82212753bb452feda4c",
+      "confirmed_at": "2026-12-21T11:28:55Z",
+      "confirmed_by": "dr-eval",
+      "corrected_by": [],
+      "corrects_commit": "583651436ca1aea154923a729be34960acfdb914",
+      "effective": true,
+      "extra_trailers": [
+        [
+          "X-Clinical-Encounter",
+          "follow-up"
+        ]
+      ],
+      "kind": "correction",
+      "occurred_at": "2026-12-21T10:00:00Z",
+      "subject": "correct rx with objective rationale",
+      "verified_summary": "UNVERIFIED (pass=0, unverified=0, fail=0)"
+    }
+  ],
+  "error": null
+}

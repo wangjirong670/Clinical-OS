@@ -4,8 +4,10 @@
 
 | Version | Supported |
 |---|---|
-| `0.7.x` | Yes |
-| `< 0.7.0` | No |
+| `1.0.x` | Yes |
+| `< 1.0.0` | No |
+
+> **Upstream Kernel Scope**: Clinical-OS `v1.0.x` embeds the pure-Rust [**`LuoYin`**](https://github.com/wangjirong670/LuoYin) kernel (`v0.1.1+`). Security issues affecting core ledger isolation, verification gates, or runtime sandboxing may be reported privately here or via the upstream `LuoYin` repository; we coordinate fixes across both repositories.
 
 ## Critical Invariant Scope
 
