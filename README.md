@@ -1,10 +1,10 @@
 # Clinical-OS
 
-**Reference Clinical Distribution #0 built on the pure-Rust universal fact-ledger and thin cognitive kernel [`LuoYin` (落印) `v0.1.3`](https://github.com/wangjirong670/LuoYin) — an immutable Git clinical ledger (`gix`), a deterministic three-light verification gate, clinical dose/formula & audit slots, and a human confirm-and-record boundary.**
+**Reference Clinical Distribution #0 built on the pure-Rust universal fact-ledger and thin cognitive kernel [`LuoYin` (落印) `v0.1.2`](https://github.com/wangjirong670/LuoYin) — an immutable Git clinical ledger (`gix`), a deterministic three-light verification gate, clinical dose/formula & audit slots, and a human confirm-and-record boundary.**
 
 [![License: AGPL-3.0-only](https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg)](LICENSE)
 [![Version](https://img.shields.io/badge/release-v1.1.0-brightgreen.svg)](https://github.com/wangjirong670/Clinical-OS/releases)
-[![Kernel: LuoYin v0.1.3](https://img.shields.io/badge/Kernel-LuoYin%20v0.1.3-blueviolet.svg)](https://github.com/wangjirong670/LuoYin)
+[![Kernel: LuoYin v0.1.2](https://img.shields.io/badge/Kernel-LuoYin%20v0.1.2-blueviolet.svg)](https://github.com/wangjirong670/LuoYin)
 [![Rust](https://img.shields.io/badge/Rust-2024%20Single%20Binary-orange.svg)](Cargo.toml)
 [![CI](https://github.com/wangjirong670/Clinical-OS/actions/workflows/ci.yml/badge.svg)](https://github.com/wangjirong670/Clinical-OS/actions/workflows/ci.yml)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25309305.svg)](https://doi.org/10.5281/zenodo.25309305)
@@ -23,7 +23,7 @@
 
 Starting with **`v1.0.0`** (with the historical self-contained monolith frozen permanently at tag `v0.7.0`), Clinical-OS completes **Linux-style separation of mechanism and policy**:
 
-- **Universal Kernel ([`LuoYin v0.1.3`](https://github.com/wangjirong670/LuoYin))**: Owns all domain-neutral mechanics — pure-Rust `gix` dual-privilege ledger (`BranchHandle` vs `MainGate`), three-light gate + live TOCTOU SHA-256 re-check, `VerifyQuote`/`Calc`/`DateDiff`, Prompt Cache agent loop + session-wide usage telemetry & dedicated compaction helper routing, 3 standard LLM wire protocols (`openai-chat`, `openai-responses`, `anthropic-messages`) + `mock`, runtime provider profiles, `.claude-plugin` write guards, read-only `subagent`, and optional MCP observation bus.
+- **Universal Kernel ([`LuoYin v0.1.2`](https://github.com/wangjirong670/LuoYin))**: Owns all domain-neutral mechanics — pure-Rust `gix` dual-privilege ledger (`BranchHandle` vs `MainGate`), three-light gate + live TOCTOU SHA-256 re-check, `VerifyQuote`/`Calc`/`DateDiff`, Prompt Cache agent loop, 3 standard LLM wire protocols (`openai-chat`, `openai-responses`, `anthropic-messages`) + `mock`, runtime provider profiles, `.claude-plugin` write guards, read-only `subagent`, and optional MCP observation bus.
 - **Clinical-OS `v1.1.0` (Reference Clinical Distribution #0)**: Maintains strictly thin clinical distribution concerns over `LuoYin` (dropped from **55,753 Rust LOC / 83 files** in `v0.7.0` to a thin clinical assembly + slots layer):
   1. **Clinical Assembly (`src/distro/profile.rs`, `src/distro/server.rs`)**: Pre-wired `CLINICIAN.md` human-only preference snapshot, `enable_plugin_author = true`, and read-only five-group `GET /api/doctor` diagnostics layered cleanly over `luoyin_daemon::build_router()`.
   2. **Kernel Slot 1 — `clinical_dose_unit` & `clinical_formulas` (`src/distro/evaluators.rs`, `src/distro/formulas.rs`)**: Cross-specialty deterministic math evaluators — `clinical_dose_unit` (`unit_convert` across `ng/mcg/mg/g/kg` & `uL/mL/L`, `weight_dose` `weight_kg × dose_per_kg × doses_per_day`) and `clinical_formulas` (`bmi`, `bsa_mosteller`, `crcl_cockcroft_gault`, `egfr_ckd_epi_2021` with `mg/dL` & `umol/L` conversion) — both anchored with live `source_sha256` TOCTOU checks. Never fail open on missing fields or unknown units (`UNVERIFIED`); hard-block mismatched results (`FAIL`). Also ships a ready-to-import zero-copyright sample plugin in [`examples/demo-clinical-plugin/`](examples/demo-clinical-plugin/README.md).
@@ -45,7 +45,7 @@ Clinical-OS Studio / Any Decoupled Frontend
 │  └── Clinician Reference CLI (src/cli/*)                                │
 │        REPL · @-complete · Ctrl+V/Alt+V PNG · /attach · /doctor         │
 └────────────────────────────────────┬────────────────────────────────────┘
-                                     │ Cargo Git Dependency (tag = "v0.1.3")
+                                     │ Cargo Git Dependency (tag = "v0.1.2")
                                      ▼
           LuoYin Kernel (luoyin-daemon ⊃ luoyin-runtime ⊃ luoyin-ledger)
 ```

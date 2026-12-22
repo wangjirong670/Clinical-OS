@@ -4,6 +4,17 @@ All notable changes to **Clinical-OS** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- **Rebaselined onto the restrained LuoYin v0.1.2 kernel line**: removed CLI dependence on retired v0.1.2/v0.1.3 control-plane APIs; kernel remains domain-neutral and now provides one restrict-only `ToolPolicy` admission slot.
+- **Clinical tool admission policy**: the distribution now supplies `ClinicalToolPolicy`, exposing only MCP tools explicitly declared `readOnlyHint=true` to the main model while leaving policy outside the kernel.
+
+### Fixed
+- **Deterministic clinical evaluators**: claim-supplied tolerances may only tighten evaluator policy caps; daily dose checks require `doses_per_day`; eGFR is limited to adults; floating-point rounding no longer causes false FAIL on valid zero-tolerance arithmetic.
+
+> Version number and release/tag history for this rebaseline are intentionally pending maintainer decision.
+
 ## [1.1.0] - 2026-12-22
 
 > **Cross-Specialty Deterministic Formulas (`clinical_formulas`), Ready-to-Use Demo Plugin, and `LuoYin v0.1.3` Kernel Upgrade**: Adds a second cross-specialty pure-math evaluator on Kernel Slot 1, ships a zero-copyright clinical plugin fixture for instant onboarding, and upgrades the embedded upstream kernel to [**`LuoYin v0.1.3`**](https://github.com/wangjirong670/LuoYin/releases/tag/v0.1.3).

@@ -1,4 +1,5 @@
 use luoyin_ledger::{GatePolicy, GatePolicyContext, PostingKind};
+use luoyin_runtime::{Tool, ToolPolicy};
 
 /// Clinical extension trailer key for optional encounter classification.
 pub const TRAILER_CLINICAL_ENCOUNTER: &str = "X-Clinical-Encounter";
@@ -24,6 +25,32 @@ pub const ALLOWED_CLINICAL_ENCOUNTERS: &[&str] = &[
 ///    record the objective rationale for the correction.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct ClinicalGatePolicy;
+
+/// Clinical distro tool-admission policy.
+///
+/// The kernel exposes every MCP proxy with a truthful local `ReadOnly` access
+/// classification for its observation bus; the clinical distribution is
+/// stricter and only exposes externally declared read-only MCP tools to the
+/// main model. This is a distro policy decision, not a kernel capability.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct ClinicalToolPolicy;
+
+fn mcp_tool_admitted(name: &str, read_only_hint: bool) -> bool {
+    !name.starts_with("mcp__") || read_only_hint
+}
+
+impl ToolPolicy for ClinicalToolPolicy {
+    fn admit(&self, tool: &dyn Tool) -> Result<(), String> {
+        if mcp_tool_admitted(tool.name(), tool.subagent_read_only_allowed()) {
+            Ok(())
+        } else {
+            Err(format!(
+                "Clinical-OS 仅暴露显式声明 readOnlyHint=true 的 MCP 观察工具：{}",
+                tool.name()
+            ))
+        }
+    }
+}
 
 impl GatePolicy for ClinicalGatePolicy {
     fn check_merge(&self, ctx: &GatePolicyContext<'_>) -> Result<(), String> {
@@ -127,5 +154,12 @@ mod tests {
 
         req.body = Some("原化验单录入小数点错位，核对原始报告后红字冲正。".to_string());
         assert!(run_policy(&req).is_ok());
+    }
+
+    #[test]
+    fn clinical_tool_policy_only_exposes_explicitly_read_only_mcp_tools() {
+        assert!(mcp_tool_admitted("mcp__lab__read_result", true));
+        assert!(!mcp_tool_admitted("mcp__lab__write_result", false));
+        assert!(mcp_tool_admitted("calc", false));
     }
 }
