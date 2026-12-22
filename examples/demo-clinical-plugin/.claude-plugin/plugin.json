@@ -1,0 +1,8 @@
+{
+  "name": "demo-clinical-protocol",
+  "version": "1.0.0",
+  "description": "Zero-copyright synthetic teaching plugin demonstrating SKILL.md progressive disclosure, read-only ground-truth citations, and deterministic clinical_dose_unit verification.",
+  "author": {
+    "name": "Clinical-OS Maintainers"
+  }
+}

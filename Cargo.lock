@@ -341,7 +341,7 @@ checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
 name = "clinical-os"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "arboard",
  "axum",
@@ -2112,8 +2112,8 @@ checksum = "4050469837a6ff301cd14c1f8f24f88549e6d548f24f64e2148eb0f72cebc51f"
 
 [[package]]
 name = "luoyin-daemon"
-version = "0.1.2"
-source = "git+https://github.com/wangjirong670/LuoYin.git?tag=v0.1.2#64bbdabb54ef60840053c6b7db8e4112f51cd348"
+version = "0.1.3"
+source = "git+https://github.com/wangjirong670/LuoYin.git?tag=v0.1.3#1ae198b803be6d3e76ab9d126d9c820fa80a36f1"
 dependencies = [
  "axum",
  "bytes",
@@ -2137,8 +2137,8 @@ dependencies = [
 
 [[package]]
 name = "luoyin-ledger"
-version = "0.1.2"
-source = "git+https://github.com/wangjirong670/LuoYin.git?tag=v0.1.2#64bbdabb54ef60840053c6b7db8e4112f51cd348"
+version = "0.1.3"
+source = "git+https://github.com/wangjirong670/LuoYin.git?tag=v0.1.3#1ae198b803be6d3e76ab9d126d9c820fa80a36f1"
 dependencies = [
  "chardetng",
  "chrono",
@@ -2155,8 +2155,8 @@ dependencies = [
 
 [[package]]
 name = "luoyin-runtime"
-version = "0.1.2"
-source = "git+https://github.com/wangjirong670/LuoYin.git?tag=v0.1.2#64bbdabb54ef60840053c6b7db8e4112f51cd348"
+version = "0.1.3"
+source = "git+https://github.com/wangjirong670/LuoYin.git?tag=v0.1.3#1ae198b803be6d3e76ab9d126d9c820fa80a36f1"
 dependencies = [
  "bytes",
  "chrono",

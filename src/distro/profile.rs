@@ -23,7 +23,12 @@ Clinical workspace boundaries:\n\
 - Clinical records are drafted on isolated working branches (`BranchHandle`); `refs/heads/main` is sealed only by human confirm-and-record via `MainGate`.\n\
 - In `ledger_propose`, `kind: \"custom\"` with `name: \"clinical_dose_unit\"` accepts deterministic `payload` schemas:\n\
   1) `{\"mode\":\"unit_convert\",\"value\":<num>,\"from_unit\":\"ng|mcg|mg|g|kg|uL|mL|L\",\"to_unit\":\"...\",\"expected_value\":<num>,\"tolerance\"?:<num>}`\n\
-  2) `{\"mode\":\"weight_dose\",\"weight_kg\":<num>,\"dose_per_kg\":<num>,\"dose_unit\":\"...\",\"doses_per_day\"?:<num>,\"expected_single_dose\"?:<num>,\"expected_daily_dose\"?:<num>,\"expected_unit\":\"...\",\"tolerance\"?:<num>}`.";
+  2) `{\"mode\":\"weight_dose\",\"weight_kg\":<num>,\"dose_per_kg\":<num>,\"dose_unit\":\"...\",\"doses_per_day\"?:<num>,\"expected_single_dose\"?:<num>,\"expected_daily_dose\"?:<num>,\"expected_unit\":\"...\",\"tolerance\"?:<num>}`\n\
+- In `ledger_propose`, `kind: \"custom\"` with `name: \"clinical_formulas\"` accepts deterministic `payload` schemas:\n\
+  1) `{\"mode\":\"bmi\",\"weight_kg\":<num>,\"height_cm\":<num>,\"expected_bmi\":<num>,\"tolerance\"?:<num>}`\n\
+  2) `{\"mode\":\"bsa_mosteller\",\"weight_kg\":<num>,\"height_cm\":<num>,\"expected_bsa\":<num>,\"tolerance\"?:<num>}`\n\
+  3) `{\"mode\":\"crcl_cockcroft_gault\",\"age_years\":<num>,\"weight_kg\":<num>,\"scr_value\":<num>,\"scr_unit\":\"mg/dL|umol/L\",\"sex\":\"male|female\",\"expected_crcl\":<num>,\"tolerance\"?:<num>}`\n\
+  4) `{\"mode\":\"egfr_ckd_epi_2021\",\"age_years\":<num>,\"scr_value\":<num>,\"scr_unit\":\"mg/dL|umol/L\",\"sex\":\"male|female\",\"expected_egfr\":<num>,\"tolerance\"?:<num>}`.";
 
 /// Build the default [`RuntimeProfile`] for Clinical-OS (`CLINICIAN.md` + clinical role header).
 pub fn clinical_runtime_profile() -> RuntimeProfile {

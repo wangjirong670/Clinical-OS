@@ -1,5 +1,6 @@
 pub mod doctor;
 pub mod evaluators;
+pub mod formulas;
 pub mod policy;
 pub mod profile;
 pub mod server;
@@ -15,6 +16,7 @@ pub use doctor::{
     collect_doctor_report,
 };
 pub use evaluators::{CLINICAL_DOSE_UNIT_EVALUATOR_NAME, ClinicalDoseUnitEvaluator};
+pub use formulas::{CLINICAL_FORMULAS_EVALUATOR_NAME, ClinicalFormulasEvaluator};
 pub use policy::{ALLOWED_CLINICAL_ENCOUNTERS, ClinicalGatePolicy, TRAILER_CLINICAL_ENCOUNTER};
 pub use profile::{
     CLINICAL_DEFAULT_ACTOR_EMAIL, CLINICAL_DEFAULT_ACTOR_NAME, CLINICAL_DISTRO_NAME,
@@ -25,10 +27,16 @@ pub use server::{build_clinical_router, run_clinical_serve};
 
 /// Return the default Kernel Slot 1 (`CheckEvaluator`) handlers for Clinical-OS v1.0.
 pub fn clinical_custom_evaluators() -> Vec<(String, Arc<dyn CustomCheckHandler>)> {
-    vec![(
-        CLINICAL_DOSE_UNIT_EVALUATOR_NAME.to_string(),
-        Arc::new(ClinicalDoseUnitEvaluator),
-    )]
+    vec![
+        (
+            CLINICAL_DOSE_UNIT_EVALUATOR_NAME.to_string(),
+            Arc::new(ClinicalDoseUnitEvaluator),
+        ),
+        (
+            CLINICAL_FORMULAS_EVALUATOR_NAME.to_string(),
+            Arc::new(ClinicalFormulasEvaluator),
+        ),
+    ]
 }
 
 /// Return the default Kernel Slot 2 (`GatePolicy`) for Clinical-OS v1.0.

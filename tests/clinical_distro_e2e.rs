@@ -530,3 +530,31 @@ fn cli_binary_doctor_case_and_headless_mock_chat() {
     assert_eq!(chat_json["ok"], true);
     assert!(chat_json["content"].as_str().is_some_and(|s| !s.is_empty()));
 }
+
+#[test]
+fn demo_clinical_plugin_loads_cleanly_with_skill_and_source() {
+    let manifest_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let plugin_root = manifest_dir.join("examples").join("demo-clinical-plugin");
+    let mut reg = luoyin_runtime::PluginRegistry::empty();
+    reg.load_single_plugin(&plugin_root);
+
+    assert!(
+        reg.diagnostics().is_empty(),
+        "unexpected plugin diagnostics: {:?}",
+        reg.diagnostics()
+    );
+    let plugin = reg
+        .plugins()
+        .get("demo-clinical-protocol")
+        .expect("demo-clinical-protocol loaded");
+    assert_eq!(plugin.manifest.version.as_deref(), Some("1.0.0"));
+    assert!(plugin.has_sources);
+    assert!(
+        plugin
+            .skills
+            .iter()
+            .any(|s| s == "demo-clinical-protocol:weight-dose-audit"),
+        "expected qualified skill name, got: {:?}",
+        plugin.skills
+    );
+}

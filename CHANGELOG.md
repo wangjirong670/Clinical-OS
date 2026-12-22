@@ -4,6 +4,30 @@ All notable changes to **Clinical-OS** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-22
+
+> **Cross-Specialty Deterministic Formulas (`clinical_formulas`), Ready-to-Use Demo Plugin, and `LuoYin v0.1.3` Kernel Upgrade**: Adds a second cross-specialty pure-math evaluator on Kernel Slot 1, ships a zero-copyright clinical plugin fixture for instant onboarding, and upgrades the embedded upstream kernel to [**`LuoYin v0.1.3`**](https://github.com/wangjirong670/LuoYin/releases/tag/v0.1.3).
+
+### Added
+- **Kernel Slot 1 · `clinical_formulas` (`src/distro/formulas.rs`, `src/distro/mod.rs`, `src/distro/profile.rs`)**:
+  - Cross-specialty pure-math deterministic `CheckEvaluator` supporting four universal clinical formulas with live `LiveSourceSha256` TOCTOU anchoring and zero fail-open behavior:
+    - `bmi` (Body Mass Index, `kg/m²`)
+    - `bsa_mosteller` (Body Surface Area via Mosteller formula, `m²`)
+    - `crcl_cockcroft_gault` (Creatinine Clearance via Cockcroft-Gault, `mL/min`, supporting `mg/dL` and `umol/L` with `88.4` conversion)
+    - `egfr_ckd_epi_2021` (race-free CKD-EPI 2021 eGFR, `mL/min/1.73m²`, supporting `mg/dL` and `umol/L`)
+  - Missing parameters, out-of-range inputs, or unknown units honestly return `UNVERIFIED`; mismatched calculations hard-block with `FAIL`.
+- **Zero-Copyright Example Clinical Plugin (`examples/demo-clinical-plugin/`)**:
+  - Added a complete, ready-to-import `.claude-plugin` sample (`plugin.json`, `skills/weight-dose-audit/SKILL.md`, `sources/pediatric_dosing_demo.md`, and `README.md`) plus an automated plugin loading E2E test (`tests/clinical_distro_e2e.rs`).
+
+### Changed
+- **Upstream Kernel Upgrade (`Cargo.toml`, `Cargo.lock`)**: Upgraded `luoyin-ledger`, `luoyin-runtime`, and `luoyin-daemon` from `LuoYin v0.1.2` to [**`LuoYin v0.1.3`**](https://github.com/wangjirong670/LuoYin/releases/tag/v0.1.3), inheriting:
+  - **Session-wide token & Prompt Cache telemetry**: `SessionUsageSummary` aggregated across OpenAI inclusive & Anthropic additive accounting conventions on `GET /api/sessions/{id}` and `POST /api/sessions/{id}/restore`.
+  - **Dedicated lightweight compaction model routing**: Persisted `compact_profile_id`, human-HTTP `PUT /api/provider/compact-profile`, and lock-free async `compact_session_async` with deterministic fallback.
+
+### Verification Baseline
+- `cargo clippy --locked --all-targets -- -D warnings` (0 warnings)
+- `cargo test --locked` (**35 passing distro & E2E tests**; underlying kernel verified by `LuoYin v0.1.3` workspace suite)
+
 ## [1.0.1] - 2026-12-21
 
 > **Kernel Maintenance Sync (`LuoYin v0.1.2`)**: Upgrades the embedded upstream kernel from `LuoYin v0.1.1` to [**`LuoYin v0.1.2`**](https://github.com/wangjirong670/LuoYin/releases/tag/v0.1.2) (`64bbdab`), bringing ledger lifecycle management, enhanced provider profile persistence, and full human-HTTP MCP/plugin management to Clinical-OS without altering clinical invariants or kernel extension slots.
