@@ -9,6 +9,9 @@ pub const CLINICAL_DOSE_UNIT_EVALUATOR_NAME: &str = "clinical_dose_unit";
 
 const DEFAULT_REL_TOLERANCE: f64 = 1e-6;
 const DEFAULT_ABS_FLOOR: f64 = 1e-9;
+/// Policy-fixed hard upper caps for claim-supplied tolerances (restrict-only).
+const MAX_POLICY_REL_TOLERANCE: f64 = 1e-3;
+const MAX_POLICY_ABS_FLOOR: f64 = 1e-6;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Dimension {
@@ -259,8 +262,8 @@ fn evaluate_unit_convert(
     }
 
     let computed = value * (from_u.to_base / to_u.to_base);
-    if within_tolerance(computed, expected_value, tolerance) {
-        build_result(
+    match check_tolerance_policy(computed, expected_value, tolerance) {
+        Ok(true) => build_result(
             id,
             CheckStatus::Pass,
             source_rel_path,
@@ -272,9 +275,8 @@ fn evaluate_unit_convert(
                 to_u.canonical,
                 fmt_num(expected_value)
             ),
-        )
-    } else {
-        build_result(
+        ),
+        Ok(false) => build_result(
             id,
             CheckStatus::Fail,
             source_rel_path,
@@ -287,7 +289,8 @@ fn evaluate_unit_convert(
                 fmt_num(expected_value),
                 to_u.canonical
             ),
-        )
+        ),
+        Err(policy_msg) => build_result(id, CheckStatus::Fail, source_rel_path, policy_msg),
     }
 }
 
@@ -310,6 +313,15 @@ fn evaluate_weight_dose(
             CheckStatus::Unverified,
             source_rel_path,
             "weight_dose 要求 weight_kg 与 dose_per_kg 为有限正数".to_string(),
+        );
+    }
+    if expected_daily_dose.is_some() && doses_per_day.is_none() {
+        return build_result(
+            id,
+            CheckStatus::Unverified,
+            source_rel_path,
+            "核对 expected_daily_dose 时必须提供 doses_per_day，不能隐式假定每日 1 次"
+                .to_string(),
         );
     }
     let freq = doses_per_day.unwrap_or(1.0);
@@ -373,10 +385,10 @@ fn evaluate_weight_dose(
     let single = weight_kg * dose_per_kg * factor;
     let daily = single * freq;
 
-    if let Some(exp_single) = expected_single_dose
-        && !within_tolerance(single, exp_single, tolerance)
-    {
-        return build_result(
+    if let Some(exp_single) = expected_single_dose {
+        match check_tolerance_policy(single, exp_single, tolerance) {
+            Ok(true) => {}
+            Ok(false) => return build_result(
             id,
             CheckStatus::Fail,
             source_rel_path,
@@ -390,12 +402,16 @@ fn evaluate_weight_dose(
                 fmt_num(exp_single),
                 exp_u.canonical
             ),
-        );
+            ),
+            Err(policy_msg) => {
+                return build_result(id, CheckStatus::Fail, source_rel_path, policy_msg);
+            }
+        }
     }
-    if let Some(exp_daily) = expected_daily_dose
-        && !within_tolerance(daily, exp_daily, tolerance)
-    {
-        return build_result(
+    if let Some(exp_daily) = expected_daily_dose {
+        match check_tolerance_policy(daily, exp_daily, tolerance) {
+            Ok(true) => {}
+            Ok(false) => return build_result(
             id,
             CheckStatus::Fail,
             source_rel_path,
@@ -409,7 +425,11 @@ fn evaluate_weight_dose(
                 fmt_num(exp_daily),
                 exp_u.canonical
             ),
-        );
+            ),
+            Err(policy_msg) => {
+                return build_result(id, CheckStatus::Fail, source_rel_path, policy_msg);
+            }
+        }
     }
 
     build_result(
@@ -438,13 +458,24 @@ fn is_valid_positive(v: f64) -> bool {
     v.is_finite() && v > 0.0
 }
 
-fn within_tolerance(computed: f64, expected: f64, custom_abs_tol: Option<f64>) -> bool {
+fn check_tolerance_policy(
+    computed: f64,
+    expected: f64,
+    custom_abs_tol: Option<f64>,
+) -> Result<bool, String> {
     let diff = (computed - expected).abs();
+    let scale = computed.abs().max(expected.abs());
+    let max_allowed = (scale * MAX_POLICY_REL_TOLERANCE).max(MAX_POLICY_ABS_FLOOR);
+    let rounding_slack = (scale * f64::EPSILON * 8.0).max(1e-12);
     match custom_abs_tol {
-        Some(tol) => diff <= tol,
+        Some(tol) if tol > max_allowed => Err(format!(
+            "tolerance 超出评估器策略上限（声明 ±{tol} > 策略上限 ±{}），禁止放宽确定性门禁",
+            fmt_num(max_allowed)
+        )),
+        Some(tol) => Ok(diff <= tol + rounding_slack),
         None => {
-            let scale = computed.abs().max(expected.abs());
-            diff <= (scale * DEFAULT_REL_TOLERANCE).max(DEFAULT_ABS_FLOOR)
+            let default_tol = (scale * DEFAULT_REL_TOLERANCE).max(DEFAULT_ABS_FLOOR);
+            Ok(diff <= default_tol + rounding_slack)
         }
     }
 }
@@ -590,6 +621,44 @@ mod tests {
             "expected_val": 0.01
         }));
         assert_eq!(typo_field.status, CheckStatus::Unverified);
+    }
+
+    #[test]
+    fn tolerance_policy_missing_frequency_and_float_rounding_are_safe() {
+        let huge_tolerance = eval(json!({
+            "mode": "weight_dose",
+            "weight_kg": 20.0,
+            "dose_per_kg": 15.0,
+            "dose_unit": "mg",
+            "doses_per_day": 3.0,
+            "expected_daily_dose": 2000.0,
+            "expected_unit": "mg",
+            "tolerance": 2000.0
+        }));
+        assert_eq!(huge_tolerance.status, CheckStatus::Fail);
+
+        let missing_frequency = eval(json!({
+            "mode": "weight_dose",
+            "weight_kg": 20.0,
+            "dose_per_kg": 15.0,
+            "dose_unit": "mg",
+            "expected_daily_dose": 300.0,
+            "expected_unit": "mg"
+        }));
+        assert_eq!(missing_frequency.status, CheckStatus::Unverified);
+
+        let zero_tolerance_rounding = eval(json!({
+            "mode": "weight_dose",
+            "weight_kg": 20.0,
+            "dose_per_kg": 15.0,
+            "dose_unit": "mg",
+            "doses_per_day": 3.0,
+            "expected_single_dose": 0.3,
+            "expected_daily_dose": 0.9,
+            "expected_unit": "g",
+            "tolerance": 0.0
+        }));
+        assert_eq!(zero_tolerance_rounding.status, CheckStatus::Pass);
     }
 
     #[test]

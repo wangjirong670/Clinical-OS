@@ -10,6 +10,12 @@ pub const CLINICAL_FORMULAS_EVALUATOR_NAME: &str = "clinical_formulas";
 /// Standard serum creatinine conversion factor (`1 mg/dL = 88.4 umol/L`).
 const SCR_UMOL_PER_MG_DL: f64 = 88.4;
 
+/// Policy-fixed maximum absolute tolerances. A claim may only tighten these.
+const BMI_POLICY_TOL: f64 = 0.05;
+const BSA_POLICY_TOL: f64 = 0.01;
+const CRCL_POLICY_TOL: f64 = 0.5;
+const EGFR_POLICY_TOL: f64 = 0.5;
+
 #[derive(Debug, Deserialize)]
 #[serde(tag = "mode", rename_all = "snake_case", deny_unknown_fields)]
 enum FormulaPayload {
@@ -84,11 +90,35 @@ fn is_valid_positive(v: f64) -> bool {
     v.is_finite() && v > 0.0
 }
 
-fn resolve_tolerance(explicit: Option<f64>, default_abs: f64) -> Result<f64, String> {
+fn resolve_tolerance(explicit: Option<f64>, policy_max_abs: f64) -> Result<f64, String> {
     match explicit {
-        None => Ok(default_abs),
-        Some(t) if t.is_finite() && t >= 0.0 => Ok(t),
-        Some(t) => Err(format!("tolerance 必须为非负有限数值，收到 {t}")),
+        None => Ok(policy_max_abs),
+        Some(t) if !t.is_finite() || t < 0.0 => {
+            Err(format!("tolerance 必须为非负有限数值，收到 {t}"))
+        }
+        Some(t) if t > policy_max_abs => Err(format!(
+            "tolerance 超出评估器策略上限（声明 ±{t} > 策略上限 ±{policy_max_abs}），禁止放宽确定性门禁"
+        )),
+        Some(t) => Ok(t),
+    }
+}
+
+fn eval_tolerance_or_fail(
+    id: &str,
+    source_rel_path: Option<&str>,
+    explicit: Option<f64>,
+    policy_max_abs: f64,
+) -> Result<f64, Box<CheckResult>> {
+    match resolve_tolerance(explicit, policy_max_abs) {
+        Ok(tolerance) => Ok(tolerance),
+        Err(message) => {
+            let status = if explicit.is_some_and(|t| t.is_finite() && t > policy_max_abs) {
+                CheckStatus::Fail
+            } else {
+                CheckStatus::Unverified
+            };
+            Err(Box::new(build_result(id, status, source_rel_path, message)))
+        }
     }
 }
 
@@ -228,7 +258,9 @@ fn compare_formula(
     tol: f64,
 ) -> CheckResult {
     let diff = (computed - expected).abs();
-    if diff <= tol + 1e-12 {
+    let scale = computed.abs().max(expected.abs());
+    let rounding_slack = (scale * f64::EPSILON * 8.0).max(1e-12);
+    if diff <= tol + rounding_slack {
         build_result(
             id,
             CheckStatus::Pass,
@@ -263,9 +295,9 @@ fn eval_bmi(
             "bmi 需要正有限数值 weight_kg、height_cm 与 expected_bmi".to_string(),
         );
     }
-    let tol = match resolve_tolerance(tolerance, 0.05) {
+    let tol = match eval_tolerance_or_fail(id, source_rel_path, tolerance, BMI_POLICY_TOL) {
         Ok(t) => t,
-        Err(msg) => return build_result(id, CheckStatus::Unverified, source_rel_path, msg),
+        Err(res) => return *res,
     };
     let h_m = height_cm / 100.0;
     let computed = weight_kg / (h_m * h_m);
@@ -288,9 +320,9 @@ fn eval_bsa_mosteller(
             "bsa_mosteller 需要正有限数值 weight_kg、height_cm 与 expected_bsa".to_string(),
         );
     }
-    let tol = match resolve_tolerance(tolerance, 0.01) {
+    let tol = match eval_tolerance_or_fail(id, source_rel_path, tolerance, BSA_POLICY_TOL) {
         Ok(t) => t,
-        Err(msg) => return build_result(id, CheckStatus::Unverified, source_rel_path, msg),
+        Err(res) => return *res,
     };
     let computed = ((height_cm * weight_kg) / 3600.0).sqrt();
     compare_formula(id, source_rel_path, "BSA (Mosteller)", "m^2", computed, expected_bsa, tol)
@@ -336,9 +368,9 @@ fn eval_crcl_cg(
             format!("无效肌酐值或单位 '{scr_value} {scr_unit}'（允许单位: mg/dL | umol/L）"),
         );
     };
-    let tol = match resolve_tolerance(tolerance, 0.5) {
+    let tol = match eval_tolerance_or_fail(id, source_rel_path, tolerance, CRCL_POLICY_TOL) {
         Ok(t) => t,
-        Err(msg) => return build_result(id, CheckStatus::Unverified, source_rel_path, msg),
+        Err(res) => return *res,
     };
 
     let sex_factor = match sex {
@@ -368,12 +400,13 @@ fn eval_egfr_ckd_epi_2021(
     expected_egfr: f64,
     tolerance: Option<f64>,
 ) -> CheckResult {
-    if !is_valid_positive(age_years) || !is_valid_positive(expected_egfr) {
+    if !is_valid_positive(age_years) || age_years < 18.0 || !is_valid_positive(expected_egfr) {
         return build_result(
             id,
             CheckStatus::Unverified,
             source_rel_path,
-            "egfr_ckd_epi_2021 需要正有限数值 age_years 与 expected_egfr".to_string(),
+            "egfr_ckd_epi_2021 需要正有限数值 expected_egfr 且 age_years >= 18（成人公式）"
+                .to_string(),
         );
     }
     let Some(sex) = parse_sex(sex_raw) else {
@@ -392,9 +425,9 @@ fn eval_egfr_ckd_epi_2021(
             format!("无效肌酐值或单位 '{scr_value} {scr_unit}'（允许单位: mg/dL | umol/L）"),
         );
     };
-    let tol = match resolve_tolerance(tolerance, 0.5) {
+    let tol = match eval_tolerance_or_fail(id, source_rel_path, tolerance, EGFR_POLICY_TOL) {
         Ok(t) => t,
-        Err(msg) => return build_result(id, CheckStatus::Unverified, source_rel_path, msg),
+        Err(res) => return *res,
     };
 
     let (kappa, alpha, sex_factor) = match sex {
@@ -538,5 +571,27 @@ mod tests {
             "expected_crcl": 80.0
         }));
         assert_eq!(bad_sex.status, CheckStatus::Unverified);
+    }
+
+    #[test]
+    fn excessive_tolerance_and_minor_age_are_blocked() {
+        let bad_bmi = eval(json!({
+            "mode": "bmi",
+            "weight_kg": 70.0,
+            "height_cm": 175.0,
+            "expected_bmi": 100.0,
+            "tolerance": 100.0
+        }));
+        assert_eq!(bad_bmi.status, CheckStatus::Fail);
+
+        let minor_egfr = eval(json!({
+            "mode": "egfr_ckd_epi_2021",
+            "age_years": 10,
+            "scr_value": 1.0,
+            "scr_unit": "mg/dL",
+            "sex": "male",
+            "expected_egfr": 117.59
+        }));
+        assert_eq!(minor_egfr.status, CheckStatus::Unverified);
     }
 }
