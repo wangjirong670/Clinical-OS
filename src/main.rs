@@ -28,7 +28,8 @@ fn init_tracing(is_serve: bool) {
     } else {
         "clinical_os=error"
     };
-    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(default_level));
+    let filter =
+        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(default_level));
     // Always write logs to stderr so CLI stdout remains clean for text/JSON/NDJSON output.
     tracing_subscriber::fmt()
         .with_env_filter(filter)

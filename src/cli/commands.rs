@@ -91,7 +91,10 @@ impl ReplState {
         if !self.pending_attachments.is_empty() {
             let n = self.pending_attachments.len();
             self.pending_attachments.clear();
-            println!("{}", self.palette.dim(&format!("（已清空 {n} 个暂存附件）")));
+            println!(
+                "{}",
+                self.palette.dim(&format!("（已清空 {n} 个暂存附件）"))
+            );
         }
     }
 }
@@ -175,21 +178,60 @@ pub async fn handle_slash_command(line: &str, state: &mut ReplState) -> SlashOut
 }
 
 pub fn print_help(p: &AnsiPalette) {
-    println!("{}", p.bold("Clinical-OS v1.0 (LuoYin Kernel) 常用交互命令:"));
+    println!(
+        "{}",
+        p.bold(&format!(
+            "Clinical-OS v{} (LuoYin Kernel) 常用交互命令:",
+            env!("CARGO_PKG_VERSION")
+        ))
+    );
     let items = [
-        ("/case [list|new <名> [分支]|use <id> [分支]|clear]", "管理或切换当前病例账本（别名 /ledger）"),
-        ("/branch [list|new <名>|use <名>|del <名>]", "管理 Ring 3 工作分支"),
-        ("/files | /history | /timeline | /export [路径]", "查看分支文件、主链历史、双时间轴或导出 Markdown"),
-        ("/review | /merge", "干跑验真预览 / Ring 0 人类确认·留痕落印合入 main"),
-        ("/source [list|add <目录> [别名]|rm <别名>]", "挂载或管理只读真源目录（支持 @source: 补全）"),
-        ("/model [status|probe|set <kind> <model> [url] [key]|profiles|use <id>]", "查看、探测、热切模型或切换已保存 Profile"),
-        ("/attach [<本机路径>|clear]", "暂存下一轮观察域附件（同时支持 Ctrl+V/Alt+V 贴图与 @路径）"),
+        (
+            "/case [list|new <名> [分支]|use <id> [分支]|clear]",
+            "管理或切换当前病例账本（别名 /ledger）",
+        ),
+        (
+            "/branch [list|new <名>|use <名>|del <名>]",
+            "管理 Ring 3 工作分支",
+        ),
+        (
+            "/files | /history | /timeline | /export [路径]",
+            "查看分支文件、主链历史、双时间轴或导出 Markdown",
+        ),
+        (
+            "/review | /merge",
+            "干跑验真预览 / Ring 0 人类确认·留痕落印合入 main",
+        ),
+        (
+            "/source [list|add <目录> [别名]|rm <别名>]",
+            "挂载或管理只读真源目录（支持 @source: 补全）",
+        ),
+        (
+            "/model [status|probe|set <kind> <model> [url] [key]|profiles|use <id>]",
+            "查看、探测、热切模型或切换已保存 Profile",
+        ),
+        (
+            "/attach [<本机路径>|clear]",
+            "暂存下一轮观察域附件（同时支持 Ctrl+V/Alt+V 贴图与 @路径）",
+        ),
         ("/copy", "复制最近一条助手回复到剪贴板"),
-        ("/clinician [edit]", "查看或用 $EDITOR 编辑个人偏好 CLINICIAN.md"),
+        (
+            "/clinician [edit]",
+            "查看或用 $EDITOR 编辑个人偏好 CLINICIAN.md",
+        ),
         ("/doctor", "五段式只读环境体检（不写配置、不清锁）"),
-        ("/plugins | /mcp [reload]", "查看专科 Plugin 与 MCP 观察总线工具"),
-        ("/<skill> [任务说明]", "主动点名调用已加载专科 Skill（支持 Tab 补全）"),
-        ("/compact [焦点] | /clear | /exit", "手动派生压缩、清空会话或退出"),
+        (
+            "/plugins | /mcp [reload]",
+            "查看专科 Plugin 与 MCP 观察总线工具",
+        ),
+        (
+            "/<skill> [任务说明]",
+            "主动点名调用已加载专科 Skill（支持 Tab 补全）",
+        ),
+        (
+            "/compact [焦点] | /clear | /exit",
+            "手动派生压缩、清空会话或退出",
+        ),
     ];
     for (cmd, desc) in items {
         println!("  {}  {}", p.cyan(cmd), desc);
@@ -224,7 +266,11 @@ async fn handle_model_cmd(rest: &str, state: &mut ReplState) {
                 view.api_key_masked.as_deref().unwrap_or("(none)")
             );
         }
-        "probe" => match state.engine.probe_provider(ProbeProviderInput::default()).await {
+        "probe" => match state
+            .engine
+            .probe_provider(ProbeProviderInput::default())
+            .await
+        {
             Ok(res) => {
                 println!(
                     "reachable={}  models={}",
@@ -253,9 +299,7 @@ async fn handle_model_cmd(rest: &str, state: &mut ReplState) {
                         let mark = if p.is_active { " *" } else { "" };
                         println!(
                             "  {}{}  kind={}  model={}  key={}",
-                            state
-                                .palette
-                                .cyan(p.profile_id.as_deref().unwrap_or("-")),
+                            state.palette.cyan(p.profile_id.as_deref().unwrap_or("-")),
                             mark,
                             provider_kind_label(p.kind),
                             p.model,
@@ -264,7 +308,10 @@ async fn handle_model_cmd(rest: &str, state: &mut ReplState) {
                     }
                 }
             }
-            Err(err) => eprintln!("{}", state.palette.red(&format!("读取 Profile 失败: {err}"))),
+            Err(err) => eprintln!(
+                "{}",
+                state.palette.red(&format!("读取 Profile 失败: {err}"))
+            ),
         },
         "use" => {
             let pid = tail.trim();
@@ -341,10 +388,16 @@ fn handle_source_cmd(rest: &str, state: &mut ReplState) {
                 ov.primary_root.as_deref().unwrap_or("（未设置）")
             );
             for m in ov.saved_mounts {
-                println!("  source:{} -> {} ({} files)", m.alias, m.path, m.file_count);
+                println!(
+                    "  source:{} -> {} ({} files)",
+                    m.alias, m.path, m.file_count
+                );
             }
             for m in ov.plugin_mounts {
-                println!("  plugin:{} -> {} ({} files)", m.alias, m.path, m.file_count);
+                println!(
+                    "  plugin:{} -> {} ({} files)",
+                    m.alias, m.path, m.file_count
+                );
             }
         }
         "add" => {
@@ -373,7 +426,10 @@ fn handle_source_cmd(rest: &str, state: &mut ReplState) {
                 return;
             }
             match state.engine.remove_source_mount(alias) {
-                Ok(removed) => println!("{}", state.palette.green(&format!("✓ 已卸载 source:{removed}"))),
+                Ok(removed) => println!(
+                    "{}",
+                    state.palette.green(&format!("✓ 已卸载 source:{removed}"))
+                ),
                 Err(err) => eprintln!("{}", state.palette.red(&format!("卸载失败: {err}"))),
             }
         }
@@ -403,7 +459,9 @@ fn handle_case_cmd(rest: &str, state: &mut ReplState) {
                             Ok(_) => bound_branch = Some(init_branch.to_string()),
                             Err(err) => eprintln!(
                                 "{}",
-                                state.palette.yellow(&format!("账本已建，但创建分支失败: {err}"))
+                                state
+                                    .palette
+                                    .yellow(&format!("账本已建，但创建分支失败: {err}"))
                             ),
                         }
                     }
@@ -434,7 +492,8 @@ fn handle_case_cmd(rest: &str, state: &mut ReplState) {
             }
             match state.engine.get_ledger_detail(id, 20) {
                 Ok(detail) => {
-                    let branch = (!branch_tail.trim().is_empty()).then(|| branch_tail.trim().to_string());
+                    let branch =
+                        (!branch_tail.trim().is_empty()).then(|| branch_tail.trim().to_string());
                     state.active_ledger_id = Some(detail.ledger_id.clone());
                     state.active_ledger_name = Some(detail.name.clone());
                     state.active_branch = branch;
@@ -494,7 +553,9 @@ fn handle_branch_cmd(rest: &str, state: &mut ReplState) {
             state.active_branch = Some(name.to_string());
             println!(
                 "{}",
-                state.palette.green(&format!("✓ 当前工作分支已切换为 '{name}'"))
+                state
+                    .palette
+                    .green(&format!("✓ 当前工作分支已切换为 '{name}'"))
             );
         }
         "del" | "delete" => {
@@ -535,7 +596,10 @@ fn handle_history_cmd(state: &ReplState) {
         return;
     };
     match state.engine.get_ledger_detail(ledger_id, 30) {
-        Ok(detail) => println!("{}", render_main_history(&detail.main_history, &state.palette)),
+        Ok(detail) => println!(
+            "{}",
+            render_main_history(&detail.main_history, &state.palette)
+        ),
         Err(err) => eprintln!("{}", state.palette.red(&format!("读取主链历史失败: {err}"))),
     }
 }
@@ -659,9 +723,10 @@ fn handle_merge_cmd(state: &mut ReplState) {
         .as_ref()
         .map(|d| d.kind.as_str())
         .unwrap_or("entry");
-    let Some(kind) =
-        prompt_with_default("Posting-Kind (entry | estimate-change | correction)", default_kind)
-    else {
+    let Some(kind) = prompt_with_default(
+        "Posting-Kind (entry | estimate-change | correction)",
+        default_kind,
+    ) else {
         println!("检测到输入结束，已中止落印。");
         return;
     };
@@ -733,9 +798,10 @@ fn handle_merge_cmd(state: &mut ReplState) {
         ));
     }
 
-    let Some(confirmed_by) =
-        prompt_with_default("确认·留痕操作人 Confirmed-By", &preview.default_confirmed_by)
-    else {
+    let Some(confirmed_by) = prompt_with_default(
+        "确认·留痕操作人 Confirmed-By",
+        &preview.default_confirmed_by,
+    ) else {
         println!("检测到输入结束，已中止落印。");
         return;
     };
@@ -792,9 +858,18 @@ fn handle_attach_cmd(rest: &str, state: &mut ReplState) {
     }
     let data_dir = state.engine.data_dir().ok();
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    match attach_local_file(&mut state.pending_attachments, data_dir.as_deref(), &cwd, arg) {
+    match attach_local_file(
+        &mut state.pending_attachments,
+        data_dir.as_deref(),
+        &cwd,
+        arg,
+    ) {
         Ok((att, added)) => {
-            let verb = if added { "已暂存" } else { "已在暂存列表" };
+            let verb = if added {
+                "已暂存"
+            } else {
+                "已在暂存列表"
+            };
             println!(
                 "{}",
                 state
@@ -814,9 +889,10 @@ fn handle_copy_cmd(state: &ReplState) {
     match arboard::Clipboard::new().and_then(|mut cb| cb.set_text(text.to_string())) {
         Ok(_) => println!(
             "{}",
-            state
-                .palette
-                .green(&format!("✓ 已复制最近回复到剪贴板（{} 字符）", text.chars().count()))
+            state.palette.green(&format!(
+                "✓ 已复制最近回复到剪贴板（{} 字符）",
+                text.chars().count()
+            ))
         ),
         Err(err) => eprintln!("{}", state.palette.red(&format!("写入剪贴板失败: {err}"))),
     }
@@ -848,9 +924,9 @@ fn handle_clinician_cmd(rest: &str, state: &ReplState) {
         match Command::new(&editor).arg(path).status() {
             Ok(st) if st.success() => println!(
                 "{}",
-                state
-                    .palette
-                    .green("✓ CLINICIAN.md 编辑完成（需 `/clear` 或新会话生效，绝不破坏当前 Prompt Cache）")
+                state.palette.green(
+                    "✓ CLINICIAN.md 编辑完成（需 `/clear` 或新会话生效，绝不破坏当前 Prompt Cache）"
+                )
             ),
             Ok(st) => eprintln!("编辑器退出码: {st}"),
             Err(err) => eprintln!("启动编辑器 '{editor}' 失败: {err}"),
@@ -865,7 +941,12 @@ fn handle_clinician_cmd(rest: &str, state: &ReplState) {
         view.path.as_deref().unwrap_or("-")
     );
     if view.content.trim().is_empty() {
-        println!("{}", state.palette.dim("（内容为空；运行 `/clinician edit` 编辑个人临床偏好）"));
+        println!(
+            "{}",
+            state
+                .palette
+                .dim("（内容为空；运行 `/clinician edit` 编辑个人临床偏好）")
+        );
     } else {
         println!("---\n{}\n---", view.content);
     }
@@ -877,11 +958,7 @@ fn handle_skill_slash_cmd(skill_query: &str, rest: &str, state: &ReplState) -> S
         Ok(entry) => match entry.read_body() {
             Ok(body) => {
                 let prompt = if rest.trim().is_empty() {
-                    format!(
-                        "[Skill: {}]\n{}\n",
-                        entry.qualified_name,
-                        body.trim()
-                    )
+                    format!("[Skill: {}]\n{}\n", entry.qualified_name, body.trim())
                 } else {
                     format!(
                         "[Skill: {}]\n{}\n\n用户任务:\n{}",

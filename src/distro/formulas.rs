@@ -174,13 +174,27 @@ impl CustomCheckHandler for ClinicalFormulasEvaluator {
                 height_cm,
                 expected_bmi,
                 tolerance,
-            } => eval_bmi(id, source_rel_path, weight_kg, height_cm, expected_bmi, tolerance),
+            } => eval_bmi(
+                id,
+                source_rel_path,
+                weight_kg,
+                height_cm,
+                expected_bmi,
+                tolerance,
+            ),
             FormulaPayload::BsaMosteller {
                 weight_kg,
                 height_cm,
                 expected_bsa,
                 tolerance,
-            } => eval_bsa_mosteller(id, source_rel_path, weight_kg, height_cm, expected_bsa, tolerance),
+            } => eval_bsa_mosteller(
+                id,
+                source_rel_path,
+                weight_kg,
+                height_cm,
+                expected_bsa,
+                tolerance,
+            ),
             FormulaPayload::CrclCockcroftGault {
                 age_years,
                 weight_kg,
@@ -287,7 +301,10 @@ fn eval_bmi(
     expected_bmi: f64,
     tolerance: Option<f64>,
 ) -> CheckResult {
-    if !is_valid_positive(weight_kg) || !is_valid_positive(height_cm) || !is_valid_positive(expected_bmi) {
+    if !is_valid_positive(weight_kg)
+        || !is_valid_positive(height_cm)
+        || !is_valid_positive(expected_bmi)
+    {
         return build_result(
             id,
             CheckStatus::Unverified,
@@ -301,7 +318,15 @@ fn eval_bmi(
     };
     let h_m = height_cm / 100.0;
     let computed = weight_kg / (h_m * h_m);
-    compare_formula(id, source_rel_path, "BMI", "kg/m^2", computed, expected_bmi, tol)
+    compare_formula(
+        id,
+        source_rel_path,
+        "BMI",
+        "kg/m^2",
+        computed,
+        expected_bmi,
+        tol,
+    )
 }
 
 fn eval_bsa_mosteller(
@@ -312,7 +337,10 @@ fn eval_bsa_mosteller(
     expected_bsa: f64,
     tolerance: Option<f64>,
 ) -> CheckResult {
-    if !is_valid_positive(weight_kg) || !is_valid_positive(height_cm) || !is_valid_positive(expected_bsa) {
+    if !is_valid_positive(weight_kg)
+        || !is_valid_positive(height_cm)
+        || !is_valid_positive(expected_bsa)
+    {
         return build_result(
             id,
             CheckStatus::Unverified,
@@ -325,7 +353,15 @@ fn eval_bsa_mosteller(
         Err(res) => return *res,
     };
     let computed = ((height_cm * weight_kg) / 3600.0).sqrt();
-    compare_formula(id, source_rel_path, "BSA (Mosteller)", "m^2", computed, expected_bsa, tol)
+    compare_formula(
+        id,
+        source_rel_path,
+        "BSA (Mosteller)",
+        "m^2",
+        computed,
+        expected_bsa,
+        tol,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -349,7 +385,8 @@ fn eval_crcl_cg(
             id,
             CheckStatus::Unverified,
             source_rel_path,
-            "crcl_cockcroft_gault 需要有效正值 age_years (<140)、weight_kg 与 expected_crcl".to_string(),
+            "crcl_cockcroft_gault 需要有效正值 age_years (<140)、weight_kg 与 expected_crcl"
+                .to_string(),
         );
     }
     let Some(sex) = parse_sex(sex_raw) else {
@@ -435,8 +472,11 @@ fn eval_egfr_ckd_epi_2021(
         BiologicalSex::Male => (0.9, -0.302, 1.0),
     };
     let ratio = scr_mg_dl / kappa;
-    let computed =
-        142.0 * ratio.min(1.0).powf(alpha) * ratio.max(1.0).powf(-1.200) * 0.9938_f64.powf(age_years) * sex_factor;
+    let computed = 142.0
+        * ratio.min(1.0).powf(alpha)
+        * ratio.max(1.0).powf(-1.200)
+        * 0.9938_f64.powf(age_years)
+        * sex_factor;
     compare_formula(
         id,
         source_rel_path,
@@ -455,7 +495,13 @@ mod tests {
     use super::*;
 
     fn eval(payload: Value) -> CheckResult {
-        ClinicalFormulasEvaluator.evaluate_custom("f-1", CLINICAL_FORMULAS_EVALUATOR_NAME, None, &payload, None)
+        ClinicalFormulasEvaluator.evaluate_custom(
+            "f-1",
+            CLINICAL_FORMULAS_EVALUATOR_NAME,
+            None,
+            &payload,
+            None,
+        )
     }
 
     #[test]

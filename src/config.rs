@@ -209,7 +209,7 @@ pub enum BranchCommand {
 #[command(
     name = "clinical-os",
     version,
-    about = "Clinical-OS v1.0 — Reference clinical distribution built on the LuoYin kernel"
+    about = "Clinical-OS — Reference clinical distribution built on the LuoYin kernel"
 )]
 pub struct CliArgs {
     /// Loopback bind host for `serve` (default: 127.0.0.1).
@@ -309,7 +309,7 @@ pub struct SavedCliConfig {
     pub reasoning_effort: Option<ReasoningEffort>,
 }
 
-/// Resolved startup configuration for Clinical-OS v1.0.
+/// Resolved startup configuration for Clinical-OS.
 #[derive(Clone)]
 pub struct AppConfig {
     pub host: String,
@@ -533,10 +533,9 @@ impl AppConfig {
             .or_else(|| saved.and_then(|s| s.base_url.clone()))
             .or_else(|| match provider {
                 ProviderKind::Mock => None,
-                ProviderKind::AnthropicMessages => non_empty_env(&[
-                    "CLINICAL_OS_BASE_URL",
-                    "ANTHROPIC_BASE_URL",
-                ]),
+                ProviderKind::AnthropicMessages => {
+                    non_empty_env(&["CLINICAL_OS_BASE_URL", "ANTHROPIC_BASE_URL"])
+                }
                 ProviderKind::OpenAiChat | ProviderKind::OpenAiResponses => non_empty_env(&[
                     "CLINICAL_OS_BASE_URL",
                     "OPENAI_BASE_URL",
@@ -559,11 +558,9 @@ impl AppConfig {
                 if provider == ProviderKind::Mock {
                     None
                 } else {
-                    saved
-                        .and_then(|s| s.model.clone())
-                        .or_else(|| {
-                            non_empty_env(&["CLINICAL_OS_MODEL", "OPENAI_MODEL", "DEEPSEEK_MODEL"])
-                        })
+                    saved.and_then(|s| s.model.clone()).or_else(|| {
+                        non_empty_env(&["CLINICAL_OS_MODEL", "OPENAI_MODEL", "DEEPSEEK_MODEL"])
+                    })
                 }
             })
             .unwrap_or_else(|| {
@@ -579,9 +576,7 @@ impl AppConfig {
                 }
             });
 
-        let max_tokens = args
-            .max_tokens
-            .or_else(|| saved.and_then(|s| s.max_tokens));
+        let max_tokens = args.max_tokens.or_else(|| saved.and_then(|s| s.max_tokens));
         let reasoning_effort = args
             .reasoning_effort
             .map(ReasoningEffort::from)

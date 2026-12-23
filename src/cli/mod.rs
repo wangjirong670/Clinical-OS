@@ -191,9 +191,7 @@ pub async fn dispatch(args: CliArgs, config: AppConfig, port_explicit: bool) -> 
         },
         None => (None, None),
     };
-    let session_id = args
-        .session
-        .unwrap_or_else(|| Uuid::new_v4().to_string());
+    let session_id = args.session.unwrap_or_else(|| Uuid::new_v4().to_string());
     let repl_state = ReplState::new(
         engine,
         active_ledger_id,
@@ -277,7 +275,11 @@ async fn run_atomic_subcommand(
                             "path": path.display().to_string(),
                         }));
                     } else {
-                        println!("已导出 {} 个文件 -> {}", exported.file_count, path.display());
+                        println!(
+                            "已导出 {} 个文件 -> {}",
+                            exported.file_count,
+                            path.display()
+                        );
                     }
                 } else if json_mode {
                     print_json(&json!({ "ok": true, "export": exported }));
@@ -451,17 +453,19 @@ fn handle_branch_action(
             }
             Err(err) => print_daemon_error(&err, json_mode),
         },
-        BranchCommand::Files { ledger, branch } => match engine.get_branch_files(&ledger, &branch) {
-            Ok(snap) => {
-                if json_mode {
-                    print_json(&json!({ "ok": true, "snapshot": snap }));
-                } else {
-                    println!("{}", render_branch_files(&snap, &palette));
+        BranchCommand::Files { ledger, branch } => {
+            match engine.get_branch_files(&ledger, &branch) {
+                Ok(snap) => {
+                    if json_mode {
+                        print_json(&json!({ "ok": true, "snapshot": snap }));
+                    } else {
+                        println!("{}", render_branch_files(&snap, &palette));
+                    }
+                    ExitCode::from(EXIT_OK)
                 }
-                ExitCode::from(EXIT_OK)
+                Err(err) => print_daemon_error(&err, json_mode),
             }
-            Err(err) => print_daemon_error(&err, json_mode),
-        },
+        }
         BranchCommand::Diff { ledger, branch } => match engine.branch_diff(&ledger, &branch) {
             Ok(diff) => {
                 if json_mode {
@@ -534,7 +538,10 @@ async fn run_headless_prompt(
 
     while let Some(ev) = started.rx.recv().await {
         if output_format == OutputFormat::StreamJson {
-            println!("{}", serde_json::to_string(&ev).unwrap_or_else(|_| "{}".into()));
+            println!(
+                "{}",
+                serde_json::to_string(&ev).unwrap_or_else(|_| "{}".into())
+            );
         }
         match ev {
             StreamEvent::ReasoningDelta { text } => reasoning.push_str(&text),

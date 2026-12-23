@@ -4,16 +4,23 @@ use std::process::Command;
 use std::sync::Arc;
 
 use clinical_os::distro::{
-    CLINICAL_DISTRO_NAME, CLINICAL_DOSE_UNIT_EVALUATOR_NAME, CLINICAL_OPERATOR_FILENAME,
-    TRAILER_CLINICAL_ENCOUNTER, build_clinical_engine, build_clinical_router,
+    CLINICAL_DISTRO_NAME, CLINICAL_DOSE_UNIT_EVALUATOR_NAME, CLINICAL_FORMULAS_EVALUATOR_NAME,
+    CLINICAL_OPERATOR_FILENAME, ClinicalToolPolicy, TRAILER_CLINICAL_ENCOUNTER,
+    build_clinical_engine, build_clinical_router,
 };
 use luoyin_daemon::{
-    DaemonConfig, DaemonError, DaemonProviderSpec, DaemonState, EchoMockProvider, MergeBranchInput,
-    SaveProposalInput,
+    ChatTurnInput, DaemonConfig, DaemonError, DaemonProviderSpec, DaemonState, EchoMockProvider,
+    MergeBranchInput, SaveProposalInput,
 };
 use luoyin_ledger::{CheckSpec, CheckStatus, LedgerError};
+use luoyin_runtime::{
+    ChatMessage, ChatRequestOptions, FinishReason, Provider, StreamEvent, Tool, ToolAccess,
+    ToolContext, ToolDefinitionSpec, ToolOutput, ToolRegistry, build_mcp_tool_name,
+};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
+use tokio::sync::{Mutex, mpsc};
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 struct TempDir {
@@ -50,7 +57,9 @@ fn slot1_clinical_dose_unit_blocks_wrong_dose_and_seals_verified_dose() {
     let tmp = TempDir::new("slot1");
     let engine = mock_engine(tmp.path.join("data"));
 
-    let ledger = engine.create_ledger("peds-dose-case").expect("create ledger");
+    let ledger = engine
+        .create_ledger("peds-dose-case")
+        .expect("create ledger");
     engine
         .create_branch(&ledger.ledger_id, "rx-draft")
         .expect("create branch");
@@ -367,10 +376,12 @@ fn slot2_clinical_gate_policy_enforces_encounter_and_correction_rationale() {
         .find(|e| e.commit_oid == m1.merge_commit_oid)
         .expect("original entry preserved");
     assert!(!original.effective);
-    assert!(original
-        .extra_trailers
-        .iter()
-        .any(|(k, v)| k == TRAILER_CLINICAL_ENCOUNTER && v == "outpatient"));
+    assert!(
+        original
+            .extra_trailers
+            .iter()
+            .any(|(k, v)| k == TRAILER_CLINICAL_ENCOUNTER && v == "outpatient")
+    );
 }
 
 #[tokio::test]
@@ -438,7 +449,12 @@ async fn clinical_http_router_serves_luoyin_syscalls_doctor_readonly_and_cors() 
         .send()
         .await
         .expect("untrusted req");
-    assert!(untrusted.headers().get("access-control-allow-origin").is_none());
+    assert!(
+        untrusted
+            .headers()
+            .get("access-control-allow-origin")
+            .is_none()
+    );
 
     // 3) Standard LuoYin syscalls (/api/ledgers, /api/operator) work verbatim.
     let op: Value = client
@@ -557,4 +573,474 @@ fn demo_clinical_plugin_loads_cleanly_with_skill_and_source() {
         "expected qualified skill name, got: {:?}",
         plugin.skills
     );
+}
+
+#[tokio::test]
+async fn slot1_clinical_formulas_enforces_domain_bounds_and_seals_verified_checks() {
+    let tmp = TempDir::new("slot1-formulas");
+    let engine = mock_engine(tmp.path.join("data"));
+
+    let ledger = engine
+        .create_ledger("renal-bmi-case")
+        .expect("create ledger");
+    engine
+        .create_branch(&ledger.ledger_id, "calc-draft")
+        .expect("create branch");
+    engine
+        .write_branch_file(
+            &ledger.ledger_id,
+            "calc-draft",
+            "assessment.md",
+            Some("BMI 22.86, CrCl 68.0 mL/min, eGFR 86.1 mL/min/1.73m^2.".to_string()),
+            false,
+            None,
+        )
+        .expect("write draft");
+
+    // 1) Red light hard block: wrong BMI claim fails preview and blocks MainGate even with ack.
+    engine
+        .save_proposal_draft(
+            &ledger.ledger_id,
+            "calc-draft",
+            SaveProposalInput {
+                kind: "entry".to_string(),
+                occurred_at: "2026-12-23T08:00:00Z".to_string(),
+                corrects_commit: None,
+                summary: "wrong bmi formula check".to_string(),
+                claims: vec![CheckSpec::Custom {
+                    id: "bmi-bad".to_string(),
+                    name: CLINICAL_FORMULAS_EVALUATOR_NAME.to_string(),
+                    source_rel_path: None,
+                    payload: json!({
+                        "mode": "bmi",
+                        "weight_kg": 70.0,
+                        "height_cm": 175.0,
+                        "expected_bmi": 26.0
+                    }),
+                }],
+            },
+        )
+        .expect("save bad bmi proposal");
+
+    let bad_preview = engine
+        .preview_branch(&ledger.ledger_id, "calc-draft", true)
+        .expect("preview bad bmi");
+    assert_eq!(
+        bad_preview.report.as_ref().unwrap().overall_status,
+        CheckStatus::Fail
+    );
+
+    let fail_err = engine
+        .confirm_and_merge_branch(
+            &ledger.ledger_id,
+            "calc-draft",
+            MergeBranchInput {
+                expected_branch_head: bad_preview.preview.branch_head.clone(),
+                expected_main_head: bad_preview.preview.main_head.clone(),
+                kind: "entry".to_string(),
+                occurred_at: "2026-12-23T08:00:00Z".to_string(),
+                corrects_commit: None,
+                subject: "attempt bad bmi".to_string(),
+                body: None,
+                confirmed_by: Some("dr-wang".to_string()),
+                session_ref: None,
+                extra_trailers: Vec::new(),
+                acknowledge_unverified: true,
+                delete_branch: true,
+            },
+        )
+        .expect_err("FAIL must block merge even with ack_unverified");
+    assert!(matches!(
+        fail_err,
+        DaemonError::Ledger(LedgerError::VerificationFailed(_))
+    ));
+
+    // 2) Yellow light non-fail-open: minor age for adult CKD-EPI 2021 degrades to UNVERIFIED
+    //    and blocks merge when acknowledge_unverified is false.
+    engine
+        .save_proposal_draft(
+            &ledger.ledger_id,
+            "calc-draft",
+            SaveProposalInput {
+                kind: "entry".to_string(),
+                occurred_at: "2026-12-23T08:05:00Z".to_string(),
+                corrects_commit: None,
+                summary: "minor egfr domain boundary check".to_string(),
+                claims: vec![CheckSpec::Custom {
+                    id: "egfr-minor".to_string(),
+                    name: CLINICAL_FORMULAS_EVALUATOR_NAME.to_string(),
+                    source_rel_path: None,
+                    payload: json!({
+                        "mode": "egfr_ckd_epi_2021",
+                        "age_years": 12,
+                        "scr_value": 1.0,
+                        "scr_unit": "mg/dL",
+                        "sex": "male",
+                        "expected_egfr": 115.0
+                    }),
+                }],
+            },
+        )
+        .expect("save minor egfr proposal");
+
+    let unverified_preview = engine
+        .preview_branch(&ledger.ledger_id, "calc-draft", true)
+        .expect("preview minor egfr");
+    let unverified_report = unverified_preview.report.as_ref().unwrap();
+    assert_eq!(unverified_report.overall_status, CheckStatus::Unverified);
+    assert_eq!(unverified_report.unverified_count, 1);
+
+    let unack_err = engine
+        .confirm_and_merge_branch(
+            &ledger.ledger_id,
+            "calc-draft",
+            MergeBranchInput {
+                expected_branch_head: unverified_preview.preview.branch_head.clone(),
+                expected_main_head: unverified_preview.preview.main_head.clone(),
+                kind: "entry".to_string(),
+                occurred_at: "2026-12-23T08:05:00Z".to_string(),
+                corrects_commit: None,
+                subject: "attempt unacked minor egfr".to_string(),
+                body: None,
+                confirmed_by: Some("dr-wang".to_string()),
+                session_ref: None,
+                extra_trailers: Vec::new(),
+                acknowledge_unverified: false,
+                delete_branch: true,
+            },
+        )
+        .expect_err("UNVERIFIED with unverified_count > 0 must block merge without ack");
+    assert!(matches!(
+        unack_err,
+        DaemonError::Ledger(LedgerError::UnverifiedRequiresAcknowledgement(_))
+    ));
+
+    // 3) Green light pass & dual-parent merge: valid BMI + CrCl (umol/L) + CKD-EPI 2021 eGFR.
+    engine
+        .save_proposal_draft(
+            &ledger.ledger_id,
+            "calc-draft",
+            SaveProposalInput {
+                kind: "entry".to_string(),
+                occurred_at: "2026-12-23T08:10:00Z".to_string(),
+                corrects_commit: None,
+                summary: "verified clinical formulas".to_string(),
+                claims: vec![
+                    CheckSpec::Custom {
+                        id: "bmi-ok".to_string(),
+                        name: CLINICAL_FORMULAS_EVALUATOR_NAME.to_string(),
+                        source_rel_path: None,
+                        payload: json!({
+                            "mode": "bmi",
+                            "weight_kg": 70.0,
+                            "height_cm": 175.0,
+                            "expected_bmi": 22.86
+                        }),
+                    },
+                    CheckSpec::Custom {
+                        id: "crcl-ok".to_string(),
+                        name: CLINICAL_FORMULAS_EVALUATOR_NAME.to_string(),
+                        source_rel_path: None,
+                        payload: json!({
+                            "mode": "crcl_cockcroft_gault",
+                            "age_years": 60,
+                            "weight_kg": 72,
+                            "scr_value": 88.4,
+                            "scr_unit": "umol/L",
+                            "sex": "female",
+                            "expected_crcl": 68.0
+                        }),
+                    },
+                    CheckSpec::Custom {
+                        id: "egfr-ok".to_string(),
+                        name: CLINICAL_FORMULAS_EVALUATOR_NAME.to_string(),
+                        source_rel_path: None,
+                        payload: json!({
+                            "mode": "egfr_ckd_epi_2021",
+                            "age_years": 60,
+                            "scr_value": 88.4,
+                            "scr_unit": "umol/L",
+                            "sex": "male",
+                            "expected_egfr": 86.1
+                        }),
+                    },
+                ],
+            },
+        )
+        .expect("save valid formulas proposal");
+
+    let ok_preview = engine
+        .preview_branch(&ledger.ledger_id, "calc-draft", true)
+        .expect("preview valid formulas");
+    assert_eq!(
+        ok_preview.report.as_ref().unwrap().overall_status,
+        CheckStatus::Pass
+    );
+
+    let outcome = engine
+        .confirm_and_merge_branch(
+            &ledger.ledger_id,
+            "calc-draft",
+            MergeBranchInput {
+                expected_branch_head: ok_preview.preview.branch_head,
+                expected_main_head: ok_preview.preview.main_head,
+                kind: "entry".to_string(),
+                occurred_at: "2026-12-23T08:10:00Z".to_string(),
+                corrects_commit: None,
+                subject: "seal verified clinical formulas".to_string(),
+                body: None,
+                confirmed_by: Some("dr-wang".to_string()),
+                session_ref: None,
+                extra_trailers: vec![(
+                    TRAILER_CLINICAL_ENCOUNTER.to_string(),
+                    "outpatient".to_string(),
+                )],
+                acknowledge_unverified: false,
+                delete_branch: true,
+            },
+        )
+        .expect("merge must succeed on PASS");
+    assert_eq!(outcome.report.overall_status, CheckStatus::Pass);
+    assert_eq!(outcome.report.pass_count, 3);
+
+    // Read back via engine API (`refs/notes/verify` anchored on `<merge_commit>^2`).
+    let note = engine
+        .read_verify_note(&ledger.ledger_id, &outcome.merged_branch_oid)
+        .expect("read verify note");
+    assert_eq!(note.overall_status, CheckStatus::Pass);
+    assert_eq!(note.pass_count, 3);
+
+    // Read back via HTTP `GET /api/ledgers/{ledger_id}/notes/{commit_oid}` (`get_verify_note`).
+    let app = build_clinical_router(DaemonState::from_engine(engine));
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    let server = tokio::spawn(async move {
+        axum::serve(listener, app).await.expect("serve");
+    });
+
+    let note_resp = reqwest::Client::new()
+        .get(format!(
+            "http://{addr}/api/ledgers/{}/notes/{}",
+            ledger.ledger_id, outcome.merged_branch_oid
+        ))
+        .send()
+        .await
+        .expect("get_verify_note http request");
+    assert_eq!(note_resp.status(), reqwest::StatusCode::OK);
+    let note_json: Value = note_resp.json().await.expect("note json");
+    assert_eq!(note_json["report"]["overall_status"], "PASS");
+    assert_eq!(note_json["report"]["pass_count"], 3);
+
+    server.abort();
+}
+
+struct StubTool {
+    name: &'static str,
+    read_only_allowed: bool,
+}
+
+impl Tool for StubTool {
+    fn name(&self) -> &str {
+        self.name
+    }
+
+    fn description(&self) -> &str {
+        "stub tool for ClinicalToolPolicy test"
+    }
+
+    fn access(&self) -> ToolAccess {
+        ToolAccess::ReadOnly
+    }
+
+    fn subagent_read_only_allowed(&self) -> bool {
+        self.read_only_allowed
+    }
+
+    fn parameters_schema(&self) -> Value {
+        json!({ "type": "object", "properties": {} })
+    }
+
+    fn execute<'a>(
+        &'a self,
+        _args: Value,
+        _ctx: &'a ToolContext,
+    ) -> futures::future::BoxFuture<'a, ToolOutput> {
+        Box::pin(async { ToolOutput::ok_json(json!({ "ok": true })) })
+    }
+}
+
+#[derive(Default)]
+struct CapturingProvider {
+    seen_tools: Mutex<Vec<String>>,
+}
+
+impl Provider for CapturingProvider {
+    fn name(&self) -> &'static str {
+        "capturing-mock"
+    }
+
+    fn stream_chat<'a>(
+        &'a self,
+        _messages: Vec<ChatMessage>,
+        tools: Vec<ToolDefinitionSpec>,
+        _options: ChatRequestOptions,
+        tx: mpsc::Sender<StreamEvent>,
+        _cancel: CancellationToken,
+    ) -> futures::future::BoxFuture<'a, ()> {
+        Box::pin(async move {
+            let names: Vec<String> = tools.into_iter().map(|t| t.function.name).collect();
+            *self.seen_tools.lock().await = names;
+            let _ = tx
+                .send(StreamEvent::ContentDelta {
+                    text: "captured".to_string(),
+                })
+                .await;
+            let _ = tx
+                .send(StreamEvent::Done {
+                    finish_reason: FinishReason::Stop,
+                })
+                .await;
+        })
+    }
+}
+
+async fn mock_policy_mcp_handler(axum::Json(body): axum::Json<Value>) -> axum::response::Response {
+    use axum::response::IntoResponse;
+
+    let id = body.get("id").cloned().unwrap_or(Value::Null);
+    let method = body.get("method").and_then(Value::as_str).unwrap_or("");
+    let resp = match method {
+        "initialize" => json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "result": {
+                "protocolVersion": "2024-11-05",
+                "capabilities": { "tools": {} },
+                "serverInfo": { "name": "lab-mock", "version": "0.1" }
+            }
+        }),
+        "tools/list" => json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "result": {
+                "tools": [
+                    {
+                        "name": "read_result",
+                        "description": "Read-only lab observation tool",
+                        "inputSchema": { "type": "object", "properties": {} },
+                        "annotations": { "readOnlyHint": true }
+                    },
+                    {
+                        "name": "write_order",
+                        "description": "Non-read-only lab action tool",
+                        "inputSchema": { "type": "object", "properties": {} },
+                        "annotations": { "readOnlyHint": false }
+                    }
+                ]
+            }
+        }),
+        "notifications/initialized" => return axum::http::StatusCode::ACCEPTED.into_response(),
+        _ => json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "result": { "content": [{ "type": "text", "text": "ok" }] }
+        }),
+    };
+    (axum::http::StatusCode::OK, axum::Json(resp)).into_response()
+}
+
+#[tokio::test]
+async fn clinical_tool_policy_filters_registry_and_engine_mcp_tools() {
+    // 1) ToolRegistry slot check.
+    let mut reg = ToolRegistry::default();
+    reg.register(Arc::new(StubTool {
+        name: "mcp__lab__read_result",
+        read_only_allowed: true,
+    }));
+    reg.register(Arc::new(StubTool {
+        name: "mcp__lab__write_order",
+        read_only_allowed: false,
+    }));
+    reg.register(Arc::new(StubTool {
+        name: "calc_stub",
+        read_only_allowed: false,
+    }));
+
+    reg.apply_policy(&ClinicalToolPolicy);
+    let names = reg.names();
+    assert!(names.contains(&"mcp__lab__read_result".to_string()));
+    assert!(!names.contains(&"mcp__lab__write_order".to_string()));
+    assert!(names.contains(&"calc_stub".to_string()));
+
+    // 2) Full engine assembly check with local Streamable HTTP mock MCP endpoint.
+    const {
+        assert!(luoyin_runtime::MCP_ENABLED, "MCP feature expected enabled");
+    }
+
+    let mcp_app = axum::Router::new().route("/mcp", axum::routing::post(mock_policy_mcp_handler));
+    let mcp_listener = TcpListener::bind("127.0.0.1:0").await.expect("bind mcp");
+    let mcp_addr = mcp_listener.local_addr().expect("mcp addr");
+    let mcp_server = tokio::spawn(async move {
+        let _ = axum::serve(mcp_listener, mcp_app).await;
+    });
+
+    let tmp = TempDir::new("tool-policy-engine");
+    let data_dir = tmp.path.join("data");
+    fs::create_dir_all(&data_dir).expect("create data_dir");
+    fs::write(
+        data_dir.join(".mcp.json"),
+        json!({
+            "mcpServers": {
+                "lab": {
+                    "url": format!("http://{mcp_addr}/mcp")
+                }
+            }
+        })
+        .to_string(),
+    )
+    .expect("write workspace .mcp.json");
+
+    let provider = Arc::new(CapturingProvider::default());
+    let cfg = DaemonConfig {
+        data_dir: Some(data_dir),
+        provider: DaemonProviderSpec::Mock {
+            model: "capturing-mock".to_string(),
+        },
+        ..DaemonConfig::default()
+    };
+    let engine = build_clinical_engine(cfg, Arc::clone(&provider) as Arc<dyn Provider>);
+    engine.reload_mcp().await;
+
+    let mut turn = engine
+        .start_chat_turn(ChatTurnInput {
+            message: "inspect exposed tools".to_string(),
+            ledger_id: None,
+            branch: None,
+            session_id: Some("policy-test-session".to_string()),
+            enable_tools: Some(true),
+            attachments: Vec::new(),
+            reasoning_effort: None,
+        })
+        .expect("start chat turn");
+
+    while let Some(ev) = turn.rx.recv().await {
+        if ev.is_terminal() {
+            break;
+        }
+    }
+
+    let seen = provider.seen_tools.lock().await;
+    let read_name = build_mcp_tool_name("lab", "read_result");
+    let write_name = build_mcp_tool_name("lab", "write_order");
+    assert!(
+        seen.contains(&read_name),
+        "expected read-only MCP tool '{read_name}' in {seen:?}"
+    );
+    assert!(
+        !seen.contains(&write_name),
+        "non-read-only MCP tool '{write_name}' must be hidden, got {seen:?}"
+    );
+
+    engine.shutdown_mcp().await;
+    mcp_server.abort();
 }

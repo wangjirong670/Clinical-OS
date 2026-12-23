@@ -320,8 +320,7 @@ fn evaluate_weight_dose(
             id,
             CheckStatus::Unverified,
             source_rel_path,
-            "核对 expected_daily_dose 时必须提供 doses_per_day，不能隐式假定每日 1 次"
-                .to_string(),
+            "核对 expected_daily_dose 时必须提供 doses_per_day，不能隐式假定每日 1 次".to_string(),
         );
     }
     let freq = doses_per_day.unwrap_or(1.0);
@@ -388,21 +387,23 @@ fn evaluate_weight_dose(
     if let Some(exp_single) = expected_single_dose {
         match check_tolerance_policy(single, exp_single, tolerance) {
             Ok(true) => {}
-            Ok(false) => return build_result(
-            id,
-            CheckStatus::Fail,
-            source_rel_path,
-            format!(
-                "单次剂量不匹配: {} kg × {} {}/kg = {} {}，但声明为 {} {}",
-                fmt_num(weight_kg),
-                fmt_num(dose_per_kg),
-                dose_u.canonical,
-                fmt_num(single),
-                exp_u.canonical,
-                fmt_num(exp_single),
-                exp_u.canonical
-            ),
-            ),
+            Ok(false) => {
+                return build_result(
+                    id,
+                    CheckStatus::Fail,
+                    source_rel_path,
+                    format!(
+                        "单次剂量不匹配: {} kg × {} {}/kg = {} {}，但声明为 {} {}",
+                        fmt_num(weight_kg),
+                        fmt_num(dose_per_kg),
+                        dose_u.canonical,
+                        fmt_num(single),
+                        exp_u.canonical,
+                        fmt_num(exp_single),
+                        exp_u.canonical
+                    ),
+                );
+            }
             Err(policy_msg) => {
                 return build_result(id, CheckStatus::Fail, source_rel_path, policy_msg);
             }
@@ -411,21 +412,23 @@ fn evaluate_weight_dose(
     if let Some(exp_daily) = expected_daily_dose {
         match check_tolerance_policy(daily, exp_daily, tolerance) {
             Ok(true) => {}
-            Ok(false) => return build_result(
-            id,
-            CheckStatus::Fail,
-            source_rel_path,
-            format!(
-                "日总剂量不匹配: {} {} × {}/day = {} {}，但声明为 {} {}",
-                fmt_num(single),
-                exp_u.canonical,
-                fmt_num(freq),
-                fmt_num(daily),
-                exp_u.canonical,
-                fmt_num(exp_daily),
-                exp_u.canonical
-            ),
-            ),
+            Ok(false) => {
+                return build_result(
+                    id,
+                    CheckStatus::Fail,
+                    source_rel_path,
+                    format!(
+                        "日总剂量不匹配: {} {} × {}/day = {} {}，但声明为 {} {}",
+                        fmt_num(single),
+                        exp_u.canonical,
+                        fmt_num(freq),
+                        fmt_num(daily),
+                        exp_u.canonical,
+                        fmt_num(exp_daily),
+                        exp_u.canonical
+                    ),
+                );
+            }
             Err(policy_msg) => {
                 return build_result(id, CheckStatus::Fail, source_rel_path, policy_msg);
             }
@@ -683,7 +686,12 @@ mod tests {
             Some(&root),
         );
         assert_eq!(anchored.status, CheckStatus::Pass);
-        assert!(anchored.source_sha256.as_deref().is_some_and(|s| s.len() == 64));
+        assert!(
+            anchored
+                .source_sha256
+                .as_deref()
+                .is_some_and(|s| s.len() == 64)
+        );
 
         let missing_src = ClinicalDoseUnitEvaluator.evaluate_custom(
             "u-miss",

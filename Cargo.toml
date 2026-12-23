@@ -1,6 +1,6 @@
 [package]
 name = "clinical-os"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2024"
 rust-version = "1.95"
 default-run = "clinical-os"
@@ -9,7 +9,7 @@ authors = ["wangjirong670"]
 repository = "https://github.com/wangjirong670/Clinical-OS"
 description = "Reference clinical distribution built on the LuoYin deterministic fact-ledger and thin cognitive kernel."
 keywords = ["clinical", "medical", "ai-agent", "luoyin", "ledger"]
-categories = ["science"]
+categories = ["science", "command-line-utilities"]
 
 [dependencies]
 luoyin-ledger = { git = "https://github.com/wangjirong670/LuoYin.git", tag = "v0.1.2" }

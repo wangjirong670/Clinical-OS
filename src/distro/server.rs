@@ -43,7 +43,7 @@ async fn doctor_cors_preflight() -> impl IntoResponse {
     StatusCode::NO_CONTENT
 }
 
-/// Build the full Clinical-OS v1.0 Axum [`Router`]:
+/// Build the full Clinical-OS Axum [`Router`]:
 /// mounts every standard LuoYin `/api/*` syscall verbatim plus Clinical-OS `GET /api/doctor`.
 pub fn build_clinical_router(state: Arc<DaemonState>) -> Router {
     let doctor_router = Router::new()
@@ -57,7 +57,7 @@ pub fn build_clinical_router(state: Arc<DaemonState>) -> Router {
     build_router(state).merge(doctor_router)
 }
 
-/// Start the headless Clinical-OS v1.0 HTTP/SSE server (`serve --port 0` supported).
+/// Start the headless Clinical-OS HTTP/SSE server (`serve --port 0` supported).
 pub async fn run_clinical_serve(
     config: DaemonConfig,
     provider: Arc<dyn Provider>,

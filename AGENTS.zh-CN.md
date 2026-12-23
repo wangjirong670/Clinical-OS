@@ -2,54 +2,54 @@
 
 [English](AGENTS.md) · [中文自述（`README.zh-CN.md`）](README.zh-CN.md) · [系统不变量（`INVARIANTS.zh-CN.md`）](INVARIANTS.zh-CN.md)
 
-> **定位**：本文件是 Clinical-OS 仓库的最高公理与范式边界，位于 [`INVARIANTS.zh-CN.md`](INVARIANTS.zh-CN.md) 之上。任何进仓协作、审查或编码的开发者与 AI Agent，在设计、评审与写代码前必须先过下面三条尺子；凡与本文件冲突的旧范式习惯或补丁方案，**直接一票否决**。
+> **定位**：本文件是 `Clinical-OS`（基于上游通用内核 [`LuoYin`](https://github.com/wangjirong670/LuoYin) 构建的 **0 号临床标准发行版**）的最高公理与范式边界，位于 [`INVARIANTS.zh-CN.md`](INVARIANTS.zh-CN.md) 之上。凡与本文件冲突的旧范式习惯、越界改动或补丁方案，**直接一票否决**。
 
 ---
 
 ## 一、三条第一性原理
 
-### 1. 智能水电化（要素供给）
-推理智能已转变为按量结算的标准化公用事业，能力单调增强、边际成本单调递减。架构必须顺应这一斜率，用廉价动态算力替代人工静态规则，杜绝编写随底模迭代而迅速贬值的“天花板代码”。
+1. **智能水电化（要素供给）**：推理智能是能力单调增强、边际成本单调递减的公用事业。顺着能力斜率用动态算力替代静态规则，杜绝随底模迭代即刻贬值的“天花板代码”（关键词路由、意图分类器、硬编码症状树、三段瀑布流）。
+2. **人机带宽倒置（主客分工）**：把高维认知、临床关联与工具调度交还 AI 运行时；**只造正交原语工具与类型级权限硬边界**，严禁在 System Prompt 或工具 `description` 中塞保姆式流程说教；人类聚焦**物理传感**（面诊/查体）、**操作执行**与**权责承载**（对客观事实定稿确权）。
+3. **生产关系原生重构（范式边界）**：抛弃传统 HIS/EMR 的表单锁、私有格式与渐进补丁，以**极薄运行时 + 上游标准件 + 客观验证闭环**（只做确定性事实校验与算术复核，绝不装作医学专家审推理）原生重建底座。
 
-### 2. 人机带宽倒置（主客分工）
-人类受限于极短上下文、高波动注意力、低检索带宽与生理休眠，在纯信息处理与高维推理上已系统性落后于人工智能大模型。架构必须终止“低带宽规训高带宽”的逆向控制，把核心认知与调度交还人工智能运行时，人类退守物理传感、操作执行与权责承载。
-
-### 3. 生产关系原生重构（范式边界）
-为迁就旧生产力而生的流程规训、防呆机制与数据形态，天生排斥新生产力，强行拼装只会制造结构性内耗。彻底停止对旧架构的渐进改良与补丁兼容，直接以新生产力为原点重写极薄运行时、上游标准件与客观验证闭环。
-
-**总纲**：**以廉价递增的人工智能算力为认知主体，清退针对人类局限设计的静态规训，按新生产力原生重建运行时与数据底座。**
+> **总纲**：以廉价递增的 AI 算力为认知主体，清退针对人类局限的静态规训，按新生产力原生重建运行时与数据底座。
 
 ### 范式参考锚点（反旧范式漂移）
-- 凡涉及 Agent 循环、工具抽象、配置与会话、Plugin 扩展与终端/多端分离架构，一律对标现代 AI-Native Agent 运行时与开放上游协议（极简正交原语、纯 Rust 核心引擎、CLI/纯 API 后端分离、标准 Plugin 与 MCP 约定），严禁滑回传统软件工程或传统医疗软件（HIS/EMR）的静态表单与瀑布流惯性。
+- 凡涉及 Agent 循环、工具抽象、配置与会话、Plugin 扩展与终端/多端分离架构，一律对标现代 AI-Native Agent 运行时与开放上游协议（极简正交原语、纯 Rust 核心引擎、CLI/纯 API 后端分离、标准 Plugin 与 MCP 约定），严禁滑回传统医疗软件（HIS/EMR）的静态表单与瀑布流惯性。
 - 任何偏离通用 Agent 范式的有意识分叉，仅允许发生在 [`INVARIANTS.zh-CN.md`](INVARIANTS.zh-CN.md) 所规定的三条临床不变量与「明确不抄清单」。
 
 ---
 
-## 二、架构裁决尺子（设计、审查与编码前必过）
+## 二、五条系统铁律（Distro 边界尺子）
 
-| 维度 | 原生重构该做的 | 一票否决的旧范式 / 天花板代码 |
-|---|---|---|
-| **要素供给（原理 1）** | 顺着底模能力斜率搭平台：把复杂推理、临床关联与动态调度交由模型自身随代际自动变强 | 关键词路由、意图分类器、硬编码症状树、三段瀑布流、随底模迭代即刻贬值的静态临床规则 |
-| **主客分工（原理 2）** | 给人工智能开放、无枷锁的认知与工作空间；**只给模型造正交原语工具与类型级权限硬边界**，把工具如何选择、组合与调度完全交由模型自主决策；人类聚焦**物理传感**（真实面诊/查体）、**操作执行**（实际诊疗动作）与**权责承载**（对客观事实定稿确权归责） | 用人类思维习惯规训人工智能：强制固定草稿模板、防呆式流程锁、替模型限定思考/工具调用步数或目录格式；**在 System Prompt 或工具 `description` 中塞保姆式流程规则与调用顺序说教**（如“先调 A 再调 B”“做 X 前务必做 Y”） |
-| **范式边界（原理 3）** | **极薄运行时** + **上游标准件**（纯 Rust `gix`、标准大模型协议，不造私有黑盒）+ **客观验证闭环**（只做确定性事实校验与算术复核，绝不装作医学专家审推理） | 私有封闭数据格式、旧系统渐进打补丁兼容、用正则/关键词或子串硬匹配冒充临床审查 |
+生态严格单向分层：`Clinical-OS Studio (UI)` → **`Clinical-OS (Distro)`** → `LuoYin (Kernel)`。本仓处于中间发行版层，必须严守五条铁律：
+
+1. **机制归内核，策略归发行版**：底层账本、三灯引擎、Agent 循环、多模型协议、MCP 总线与只读 Subagent 由上游 `LuoYin` 单一真源承载，**绝不回流复制内核代码**；本仓只维护极薄临床装配层、双 Kernel 槽位（Slot 1：`clinical_dose_unit` / `clinical_formulas`；Slot 2：`ClinicalGatePolicy`）、准入策略（`ClinicalToolPolicy`）、临床体检（`/api/doctor`）与医生参考终端（`src/cli/`）。
+2. **用户态优先（承接而非倒灌）**：面向临床工作流或前端管理面的附加路由，挂载在 `luoyin-daemon` 的 `build_router()` 外层即可，**绝不为了某个 CLI/GUI 便利去倒灌膨胀 `LuoYin` 内核**。
+3. **单向依赖与单调收紧**：本仓通过 `LuoYin` 公开槽位**只收紧、不放宽**（例如 `ClinicalToolPolicy` 仅放行显式声明只读的 MCP 工具、`ClinicalGatePolicy` 要求红字冲正写明客观依据），绝不绕开或削弱内核不变量。
+4. **先下放，后上浮**：拿不准是否该进内核的新能力，一律先在本发行版内实验验证；只有跨领域通用且放外层会破坏安全/一致性时，才考虑提请上游 `LuoYin` 升格。
+5. **公开 Tag 不可变 & 联调后置发版**：严禁覆写已发布远端 Tag；跨仓改动必须先在分支内用本地 `[patch]`/`path` 联调跑绿，确认边界后再按 `LuoYin tag → Clinical-OS bump → Studio align` 顺序单向发版。
 
 ---
 
-## 三、施工红线与核心约束
+## 三、不可妥协的工程红线
 
-完整架构条款以 [`INVARIANTS.zh-CN.md`](INVARIANTS.zh-CN.md) 为唯一真源，此处浓缩最核心的红线：
+> 完整规范见 [`INVARIANTS.zh-CN.md`](INVARIANTS.zh-CN.md)，核心红线速查如下：
 
-1. **不变量 1 · 模型写不到事实**：权限跟分支走——模型在类型系统层面写不到 `refs/heads/main`（`BranchHandle` 与 `MainGate` 严格物理隔离）；工作分支内 100% 开放，不塞私有正文语法或表单枷锁；全系统唯一不可回滚动作 = 人类经 `MainGate` 双父合入 `main`。
-2. **不变量 2 · 确定性验真三灯门禁**：只有确定性代码判 `PASS / UNVERIFIED / FAIL`（绝不用正则/关键词猜正文，绝不做激进标点/全半角归一化）；**🔴 FAIL 硬阻断**、**🟡 UNVERIFIED 绝不 fail-open**（缺源/哈希变更/核对器缺参须人类勾选知情强合；0 项纯临床记录诚实记 `UNVERIFIED` 但免打勾防黄灯疲劳）、**🟢 PASS 放行**；校验报告存 `gix notes`（`refs/notes/verify`，锚定 `<merge_commit>^2`）绑定 Commit SHA，零污染病历文件树。
-3. **不变量 3 · 确认·留痕与会计三分法**：本开源探索研究阶段**严禁使用“实名签核”或“电子签名”**，统一称「**确认·留痕**（Confirm · Record）」；双父合入 `main` 采用 `LuoYin` 冻结 ABI 会计三分法（`Posting-Kind: entry` 正常演化 / `estimate-change` 估计变更 / `correction` 红字冲正永久保留旧记录，且由 `ClinicalGatePolicy` 强制要求红字冲正在 commit `body` 写明客观依据），临床就诊类型通过经校验的 `X-Clinical-Encounter` 透传，并显式分离业务发生时间（`Occurred-At`）与过账时间（`Confirmed-At`）。
-4. **存储、专科插件、Subagent/MCP 与缓存地基**：病例仓由纯 Rust `gix`（`gix` 依赖零网络功能构建、纯 ODB + 内存覆盖层干跑）驱动；完整对话、思考流与工具轨迹存仓外 `jsonl`（按仓内稳定 ID 索引，绝不入病历树）；内核永久专科无关，专科只读源/Skill/外部工具统一下沉为标准 Plugin（`.claude-plugin/plugin.json` + `skills/` + `sources/` + `.mcp.json`，`sources/` 与 `.mcp.json` 严禁模型手改；多模态原图、对话附件与外部 MCP 输出均仅作观察参考，绝不直接判 🟢 绿灯；`subagent` 受类型级 `ToolAccess::ReadOnly` 双重隔离）；严守 Prompt Cache 静态前缀律、阶梯式压缩（摘要仅作派生视图）与「严禁自动提炼野生临床记忆绕开 `main`」红线。
-5. **工程形态与安全边界**：纯 Rust 无头核心引擎 + 纯 HTTP/SSE JSON API 后端（`serve --port 0`）+ 当前阶段轻量参考 CLI（最终面向临床的前端形态——无论是 CLI 还是独立 GUI——均尚未定型，严格与核心通过开放协议解耦，核心仓不耦合前端构建链）；LLM 接入统一三大标准协议（OpenAI Chat Completions / OpenAI Responses / Anthropic Messages）外加本地离线 `mock`；评测严禁关键词或正则判分；严禁提交 `.env`、明文密钥、受版权保护的教材全文或真实患者隐私数据。
-6. **反过度工程刹车线（极薄运行时铁律）**：宁薄勿厚。不为虚构的极端对抗场景堆砌过度防御代码，只解决真实使用暴露的故障与明确违背不变量的缺陷。
-7. **只造工具，不设行为规则（内核反软规训铁律）**：权限与安全红线一律靠**类型系统与确定性代码硬隔离**（`BranchHandle` / `MainGate`、`ToolAccess::ReadOnly`、`sources/` 与 `.mcp.json` 写保护），不靠口头提醒维持。内核层（代码、System Prompt、工具 `description`）只提供正交原语工具并客观陈述参数/返回契约与物理红线，严禁编写静态流程锁或调用顺序说教。专科诊疗方法论与医生个人偏好仅归可选外置层（Plugin `SKILL.md` 与纯人写 `CLINICIAN.md`），由人按需挂载、由模型自主参考。
-8. **发行版架构边界（`v1.0.0` 起）**：自 `v1.0.0` 起，Clinical-OS 正式演进为基于上游通用内核 [**`LuoYin v0.1.2`**](https://github.com/wangjirong670/LuoYin) 构建的 **0 号临床标准发行版**（历史自研单体原型永久定格在 `v0.7.0` tag）。底层账本、三灯门禁、Agent 循环、多模型热切、MCP 总线与只读 Subagent 均由 `LuoYin` 单一真源承载，本仓仅维护极薄临床装配层、双内核槽位（Slot 1：`clinical_dose_unit` 与 `clinical_formulas`；Slot 2：`ClinicalGatePolicy`）与发行版自己的 `ClinicalToolPolicy` 准入策略、只读体检（`/api/doctor`）与医生参考终端（`src/cli/`），绝不回流复制内核代码。
+1. **不变量 1 · 模型写不到事实**：权限跟分支走——模型类型级写不到 `refs/heads/main`（`BranchHandle` 与 `MainGate` 硬隔离）；工作分支 100% 开放，无私有语法或表单锁；全系统唯一不可回滚动作 = 经 `MainGate` 双父合入 `main`。
+2. **不变量 2 · 确定性验真三灯门禁**：仅确定性代码判 `PASS / UNVERIFIED / FAIL`（严禁正则/关键词猜正文或激进标点归一化）；🔴 `FAIL` 硬阻断（HTTP `422`）、🟡 `UNVERIFIED` 绝不 fail-open（缺源/哈希变更/主张过期须人类显式知情确认；0 项纯临床记录诚实记 `UNVERIFIED` 且免打勾防黄灯疲劳）、🟢 `PASS` 放行并自动展开原文上下文；报告存 `gix notes`（`refs/notes/verify`，锚定 `<merge_commit>^2`）零污染文件树。
+3. **不变量 3 · 确认·留痕与会计三分法**：开源研究阶段**严禁使用“实名签核”或“电子签名”**，统一称「**确认·留痕**」；双父合入遵循 `LuoYin` 冻结会计三分法（`Posting-Kind: entry` / `estimate-change` / `correction` 红字冲正永久留史且由 `ClinicalGatePolicy` 强制客观依据），透传校验后的 `X-Clinical-Encounter`，分离 `Occurred-At` 与 `Confirmed-At`。
+4. **存储、插件、观察域与缓存**：纯 Rust 零网络 `gix` 驱动；完整轨迹存仓外 `jsonl`；专科只读源/Skill/MCP 统一按开放插件标准（`.claude-plugin/plugin.json` + `skills/` + `sources/` + `.mcp.json`）挂载，`sources/` 与 `.mcp.json` 写保护，多模态原图与 MCP 仅作观察参考绝不直通绿灯，`subagent` 受 `ToolAccess::ReadOnly` 双重隔离；严守 Prompt Cache 静态前缀律、派生摘要压缩，**严禁自动提炼野生临床记忆绕开 `main`**。
+5. **工程形态与安全边界**：无头核心 + 纯 HTTP/SSE JSON API（`serve --port 0`）+ 轻量参考 CLI（不耦合前端构建链）；统一三大 LLM 协议（`openai-chat` / `openai-responses` / `anthropic-messages`）+ 离线 `mock`；评测严禁正则/关键词判分；严禁提交 `.env`、明文密钥、版权教材或真实患者 PHI/PII。
+6. **内核反软规训 & 反过度工程刹车线**：
+   - 安全红线全靠类型系统与确定性代码硬隔离；专科方法论与个人偏好仅归外置层（Plugin `SKILL.md` 与纯人写 `CLINICIAN.md`），绝不塞进内核或硬编码规则。
+   - 保持极薄：不为假想恶意攻击者堆叠投机性防御层，只修真实故障与明确违背不变量的缺陷。
 
-## 文档阅读顺序
-1. **[`README.zh-CN.md`](README.zh-CN.md)** / **[`README.md`](README.md)** —— 项目定位、架构总览、探索性实证与快速上手。
-2. **`AGENTS.zh-CN.md`（本文件）** / **[`AGENTS.md`](AGENTS.md)** —— 最高第一性原理、架构裁决尺子与施工红线。
-3. **[`INVARIANTS.zh-CN.md`](INVARIANTS.zh-CN.md)** / **[`INVARIANTS.md`](INVARIANTS.md)** —— 三条系统不变量、存储/插件/缓存架构规范与「明确不抄清单」。
-4. **[`CONTRIBUTING.md`](CONTRIBUTING.md)** —— 贡献门槛与 AGPL-3.0 / 商业双许可归属声明。
+---
+
+## 四、文档阅读顺序
+
+1. **[`README.md`](README.md)** / **[`README.zh-CN.md`](README.zh-CN.md)** —— 项目定位、架构概览与快速上手。
+2. **`AGENTS.zh-CN.md`（本文件）** / **[`AGENTS.md`](AGENTS.md)** —— 第一性原理、五条系统铁律与施工红线。
+3. **[`INVARIANTS.zh-CN.md`](INVARIANTS.zh-CN.md)** / **[`INVARIANTS.md`](INVARIANTS.md)** —— 三条临床不变量、存储/插件/缓存地基与明确不抄清单。
+4. **[`CONTRIBUTING.md`](CONTRIBUTING.md)** —— 贡献规范与 AGPL-3.0 / 商业双许可条款。

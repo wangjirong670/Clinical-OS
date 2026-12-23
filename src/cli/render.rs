@@ -100,7 +100,10 @@ pub fn render_ledgers_list(ledgers: &[LedgerSummary], p: &AnsiPalette) -> String
             MainMonotonicityStatus::ExternalRewriteDetected { .. } => p.red("⚠ REWRITTEN"),
         };
         let lock = if item.stale_lock_count > 0 {
-            format!("  {}", p.yellow(&format!("⚠ stale_locks={}", item.stale_lock_count)))
+            format!(
+                "  {}",
+                p.yellow(&format!("⚠ stale_locks={}", item.stale_lock_count))
+            )
         } else {
             String::new()
         };
@@ -286,7 +289,11 @@ pub fn render_verify_report(report: &VerifyReport, p: &AnsiPalette) -> String {
         report.pass_count,
         report.unverified_count,
         report.fail_count,
-        if report.claims_stale { ", stale=true" } else { "" }
+        if report.claims_stale {
+            ", stale=true"
+        } else {
+            ""
+        }
     )];
     for r in &report.results {
         out.push(format!(

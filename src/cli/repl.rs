@@ -181,7 +181,7 @@ fn refresh_completion_snapshot(state: &ReplState, target: &Arc<Mutex<CompletionS
     guard.skill_commands = skill_commands;
 }
 
-/// Launch the interactive Clinical-OS v1.0 doctor REPL.
+/// Launch the interactive Clinical-OS doctor REPL.
 pub async fn run_repl(mut state: ReplState, startup_hint: Option<String>) {
     print_startup_banner(&state, startup_hint.as_deref());
 
@@ -190,22 +190,21 @@ pub async fn run_repl(mut state: ReplState, startup_hint: Option<String>) {
         snapshot: Arc::clone(&snapshot),
     };
     let rl_cfg = Config::builder().auto_add_history(true).build();
-    let mut editor = match Editor::<ClinicalReplHelper, rustyline::history::DefaultHistory>::with_config(
-        rl_cfg,
-    ) {
-        Ok(ed) => ed,
-        Err(err) => {
-            eprintln!("初始化终端编辑器失败: {err}");
-            return;
-        }
-    };
+    let mut editor =
+        match Editor::<ClinicalReplHelper, rustyline::history::DefaultHistory>::with_config(rl_cfg)
+        {
+            Ok(ed) => ed,
+            Err(err) => {
+                eprintln!("初始化终端编辑器失败: {err}");
+                return;
+            }
+        };
     editor.set_helper(Some(helper));
 
     let bridge = Arc::new(ClipboardBridge::default());
     for key in [KeyEvent::ctrl('v'), KeyEvent::alt('v')] {
-        let handler = EventHandler::Conditional(Box::new(ClipboardPasteHandler::new(
-            Arc::clone(&bridge),
-        )));
+        let handler =
+            EventHandler::Conditional(Box::new(ClipboardPasteHandler::new(Arc::clone(&bridge))));
         editor.bind_sequence(key, handler);
     }
 

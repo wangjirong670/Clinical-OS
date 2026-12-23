@@ -3,7 +3,7 @@
 **基于纯 Rust 通用事实账本与极薄认知内核 [`LuoYin`（落印）`v0.1.2`](https://github.com/wangjirong670/LuoYin) 构建的 0 号临床标准发行版 —— 以不可变 `gix` Git 临床账本、确定性红黄绿三灯验真门禁、临床剂量/公式与审计槽位以及人类「确认·留痕」权责边界为核心。**
 
 [![License: AGPL-3.0-only](https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/release-v1.1.0-brightgreen.svg)](https://github.com/wangjirong670/Clinical-OS/releases)
+[![Version](https://img.shields.io/badge/release-v1.2.0-brightgreen.svg)](https://github.com/wangjirong670/Clinical-OS/releases)
 [![Kernel: LuoYin v0.1.2](https://img.shields.io/badge/Kernel-LuoYin%20v0.1.2-blueviolet.svg)](https://github.com/wangjirong670/LuoYin)
 [![Rust](https://img.shields.io/badge/Rust-2024%20Single%20Binary-orange.svg)](Cargo.toml)
 [![CI](https://github.com/wangjirong670/Clinical-OS/actions/workflows/ci.yml/badge.svg)](https://github.com/wangjirong670/Clinical-OS/actions/workflows/ci.yml)
@@ -24,7 +24,7 @@
 自 **`v1.0.0`** 起（历史自研单体原型永久定格于 Git Tag `v0.7.0`），Clinical-OS 正式完成 **Linux 式的机制与策略分离**：
 
 - **上游通用内核（[`LuoYin v0.1.2`](https://github.com/wangjirong670/LuoYin)）**：单一真源承载全部领域中立机制——纯 Rust `gix` 双权限账本（`BranchHandle` vs `MainGate`）、三灯门禁与实时 TOCTOU SHA-256 复核、`VerifyQuote`/`Calc`/`DateDiff`、Prompt Cache Agent 循环、三大标准 LLM 协议（`openai-chat`、`openai-responses`、`anthropic-messages`）+ 离线 `mock`、运行时多模型档案、`.claude-plugin` 写保护、只读 `subagent` 与可选 MCP 观察总线。
-- **Clinical-OS `v1.1.0`（0 号临床标准发行版）**：相较 `v0.7.0` 单体原型（55,753 行 / 83 文件）完成极致瘦身，仅维护临床发行版装配层与双内核槽位：
+- **Clinical-OS `v1.2.0`（0 号临床标准发行版）**：相较 `v0.7.0` 单体原型（55,753 行 / 83 文件）完成极致瘦身，仅维护临床发行版装配层与双内核槽位：
   1. **临床装配层 (`src/distro/profile.rs`, `src/distro/server.rs`)**：预置 `CLINICIAN.md` 纯人写偏好快照、默认开启 `enable_plugin_author = true`，并在 `luoyin_daemon::build_router()` 之上叠加带 loopback CORS 的五组只读体检接口 `GET /api/doctor`。
   2. **Kernel Slot 1 · `clinical_dose_unit` & `clinical_formulas` (`src/distro/evaluators.rs`, `src/distro/formulas.rs`)**：面向全临床跨科室通用的纯数学确定性核对器——`clinical_dose_unit`（`unit_convert` 质量/体积同量纲换算、`weight_dose` 按体重 `weight_kg × dose_per_kg × doses_per_day` 核对）与 `clinical_formulas`（`bmi`、`bsa_mosteller`、`crcl_cockcroft_gault`、`egfr_ckd_epi_2021` 无种族项，支持 `mg/dL` 与 `umol/L` 自动换算），支持实时 `source_sha256` TOCTOU 锚定；缺字段或未知单位诚实返回 `UNVERIFIED`（绝不 fail-open），跨量纲或算错直接 `FAIL` 硬阻断。仓内另附开箱即用零版权样例插件 [`examples/demo-clinical-plugin/`](examples/demo-clinical-plugin/README.md)。
   3. **Kernel Slot 2 · `ClinicalGatePolicy` (`src/distro/policy.rs`)**：LSM 风格只收紧策略（仅在内核全部物理不变量通过后运行）——校验 `X-Clinical-Encounter` 合法枚举（`outpatient | follow-up | inpatient | emergency | consultation`），并强制红字冲正（`Posting-Kind: correction`）在 commit `body` 写明客观冲正依据。
@@ -35,7 +35,7 @@ Clinical-OS Studio / 任意解耦前端
         │  HTTP/SSE JSON API (/api/ledgers/*, /api/chat, /api/provider/*, /api/doctor)
         ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
-│  clinical-os v1.1.0 单二进制（0 号临床标准发行版）                        │
+│  clinical-os v1.2.0 单二进制（0 号临床标准发行版）                        │
 │  ├── 临床装配层 (src/distro/profile.rs, server.rs)                       │
 │  │     CLINICIAN.md · enable_plugin_author=true · GET /api/doctor       │
 │  ├── Kernel Slot 1 (src/distro/evaluators.rs, formulas.rs)              │

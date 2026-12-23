@@ -31,7 +31,10 @@ fn render_provider_section(
 ) {
     lines.push(String::new());
     lines.push(p.bold("[1/5] Provider"));
-    lines.push(format!("  kind: {}", provider_kind_label(section.config.kind)));
+    lines.push(format!(
+        "  kind: {}",
+        provider_kind_label(section.config.kind)
+    ));
     lines.push(format!("  model: {}", section.config.model));
     if let Some(url) = section.config.base_url.as_deref() {
         lines.push(format!("  base_url: {url}"));
@@ -63,7 +66,10 @@ fn render_provider_section(
         lines.push(format!("  探测错误: {}", p.yellow(&format!("⚠ {err}"))));
     }
     if let Some(matched) = probe.matched_model.as_ref() {
-        lines.push(format!("  matched model: {}", p.green(&format!("✓ {}", matched.id))));
+        lines.push(format!(
+            "  matched model: {}",
+            p.green(&format!("✓ {}", matched.id))
+        ));
     } else if probe.reachable && probe.error.is_none() {
         lines.push(format!(
             "  matched model: {}",
@@ -144,7 +150,10 @@ fn render_plugins_section(
         ));
     }
     for diag in &section.diagnostics {
-        lines.push(format!("    {}", p.yellow(&format!("⚠ plugin: {}", diag.message))));
+        lines.push(format!(
+            "    {}",
+            p.yellow(&format!("⚠ plugin: {}", diag.message))
+        ));
     }
     for warn in &section.mcp_warnings {
         lines.push(format!("    {}", p.yellow(&format!("⚠ mcp: {warn}"))));

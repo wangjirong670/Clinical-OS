@@ -402,9 +402,10 @@ mod tests {
         let abs_dir = env.cwd.join("notes");
         let abs_prefix = format!("{}/", abs_dir.display());
         let abs = at_completion_candidates(&env, &abs_prefix, false);
-        assert!(abs
-            .iter()
-            .any(|candidate| candidate.ends_with("a-first.md")));
+        assert!(
+            abs.iter()
+                .any(|candidate| candidate.ends_with("a-first.md"))
+        );
 
         let quoted = at_completion_candidates(&env, "my f", true);
         assert_eq!(quoted, vec!["@\"my file.txt\"".to_string()]);

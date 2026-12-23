@@ -4,16 +4,28 @@ All notable changes to **Clinical-OS** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.2.0] - 2026-12-23
+
+> **Restrained `LuoYin v0.1.2` Kernel Rebaseline, `ClinicalToolPolicy`, and Full E2E Verification**: Rebaselines Clinical-OS cleanly onto the restrained, domain-neutral [**`LuoYin v0.1.2`**](https://github.com/wangjirong670/LuoYin/releases/tag/v0.1.2) kernel, enforces read-only MCP admission at the distribution layer via `ClinicalToolPolicy`, hardens evaluator tolerance/domain bounds, and brings full end-to-end test coverage to both `clinical_formulas` and `ClinicalToolPolicy`.
+
+### Added
+- **End-to-End Verification Coverage (`tests/clinical_distro_e2e.rs`)**:
+  - `slot1_clinical_formulas_enforces_domain_bounds_and_seals_verified_checks`: verifies deterministic `FAIL` hard-blocking, `UNVERIFIED` fail-closed handling on pediatric eGFR (`age_years < 18`), and `PASS` dual-parent sealing with `refs/notes/verify` read-back.
+  - `clinical_tool_policy_filters_registry_and_engine_mcp_tools`: verifies both `ToolRegistry::apply_policy` and full `build_clinical_engine` assembly against a local Streamable HTTP mock MCP endpoint (`readOnlyHint: true` exposed, `readOnlyHint: false` hidden).
 
 ### Changed
-- **Rebaselined onto the restrained LuoYin v0.1.2 kernel line**: removed CLI dependence on retired v0.1.2/v0.1.3 control-plane APIs; kernel remains domain-neutral and now provides one restrict-only `ToolPolicy` admission slot.
-- **Clinical tool admission policy**: the distribution now supplies `ClinicalToolPolicy`, exposing only MCP tools explicitly declared `readOnlyHint=true` to the main model while leaving policy outside the kernel.
+- **Rebaselined onto the restrained `LuoYin v0.1.2` kernel line**: removed CLI dependence on retired control-plane APIs; kernel remains domain-neutral and provides one restrict-only `ToolPolicy` admission slot.
+- **Clinical tool admission policy (`src/distro/policy.rs`)**: `ClinicalToolPolicy` exposes only MCP tools explicitly declared `readOnlyHint=true` to the main model while keeping policy strictly outside the kernel.
+- **Dynamic CLI version strings (`src/config.rs`, `src/cli/commands.rs`)**: removed hardcoded `v1.0` strings in CLI help and REPL banners in favor of `CARGO_PKG_VERSION`.
+- **Governance Charter (`AGENTS.md`, `AGENTS.zh-CN.md`)**: codified the five systems engineering iron laws (mechanism vs policy, userspace-first, one-way dependency & monotonic restriction, push-down-first, immutable public releases).
 
 ### Fixed
-- **Deterministic clinical evaluators**: claim-supplied tolerances may only tighten evaluator policy caps; daily dose checks require `doses_per_day`; eGFR is limited to adults; floating-point rounding no longer causes false FAIL on valid zero-tolerance arithmetic.
+- **Deterministic clinical evaluators (`src/distro/evaluators.rs`, `src/distro/formulas.rs`)**: claim-supplied tolerances may only tighten evaluator policy caps; daily dose checks require `doses_per_day`; eGFR is restricted to adults (`>= 18`); floating-point rounding no longer causes false `FAIL` on valid zero-tolerance arithmetic.
 
-> Version number and release/tag history for this rebaseline are intentionally pending maintainer decision.
+### Verification Baseline
+- `cargo fmt --check` (0 diffs)
+- `cargo clippy --locked --all-targets -- -D warnings` (0 warnings)
+- `cargo test --locked` (**40 passing distro & E2E tests**: 33 unit + 7 integration E2E)
 
 ## [1.1.0] - 2026-12-22
 

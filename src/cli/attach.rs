@@ -382,7 +382,11 @@ mod tests {
         assert_eq!(abs_att.mime_type, "image/png");
         assert_eq!(abs_att.filename, "化验 单.png");
         assert_eq!(abs_att.bytes, sample_png_bytes().len() as u64);
-        assert!(AttachmentStore::new(&data_dir).load_bytes(&abs_att.id).is_ok());
+        assert!(
+            AttachmentStore::new(&data_dir)
+                .load_bytes(&abs_att.id)
+                .is_ok()
+        );
         assert_eq!(pending.len(), 1);
 
         // Relative path (resolved against cwd passed by the caller) and sha256 dedup.
@@ -557,9 +561,11 @@ mod tests {
         // Missing data_dir gives a readable notice and stages nothing.
         let mut no_data: Vec<AttachmentRef> = Vec::new();
         let notices = stage_at_reference_files("@notes/a.md", &tmp.path, None, &mut no_data);
-        assert!(notices
-            .iter()
-            .any(|notice| notice.contains("未配置 data_dir")));
+        assert!(
+            notices
+                .iter()
+                .any(|notice| notice.contains("未配置 data_dir"))
+        );
         assert!(no_data.is_empty());
 
         // A user-invoked skill line still stages its local `@` references.
@@ -599,7 +605,11 @@ mod tests {
         );
         assert_eq!(pending.len(), 1);
         assert_eq!(pending[0].filename, "a.md");
-        assert!(AttachmentStore::new(&data_dir).load_bytes(&pending[0].id).is_ok());
+        assert!(
+            AttachmentStore::new(&data_dir)
+                .load_bytes(&pending[0].id)
+                .is_ok()
+        );
 
         // Quoted missing path with spaces: same gentle not-found notice, nothing staged.
         let mut quoted_pending: Vec<AttachmentRef> = Vec::new();

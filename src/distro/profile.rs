@@ -49,9 +49,13 @@ pub fn clinical_default_actor() -> ActorIdentity {
 /// explicitly customized operator filenames or role headers.
 pub fn apply_clinical_defaults(config: &mut DaemonConfig) {
     if config.profile.role_header.is_none() {
-        config.profile = config.profile.clone().with_role_header(CLINICAL_ROLE_HEADER);
+        config.profile = config
+            .profile
+            .clone()
+            .with_role_header(CLINICAL_ROLE_HEADER);
     }
-    if config.profile.operator_filename.as_deref() == Some(luoyin_runtime::DEFAULT_OPERATOR_FILENAME)
+    if config.profile.operator_filename.as_deref()
+        == Some(luoyin_runtime::DEFAULT_OPERATOR_FILENAME)
     {
         config.profile = config
             .profile
