@@ -272,7 +272,10 @@ To clarify intent for clinicians, researchers, and ecosystem builders:
 - **Governed by AGPL-3.0**: Any modification, static/dynamic linking, or proprietary wrapper/SaaS redeployment of Clinical-OS or the embedded `LuoYin` Rust runtime itself.
 
 ### 3. Commercial Dual Licensing
-If you are a hospital system, medical software vendor, or enterprise that wishes to integrate, embed, or deploy Clinical-OS in proprietary or closed-source commercial products without AGPL-3.0 copyleft obligations, commercial licensing is available directly from the individual copyright holder (`wangjirong670`). For commercial inquiries, please start a thread in [GitHub Discussions](https://github.com/wangjirong670/Clinical-OS/discussions), open a repository issue, or reach out via the maintainer's GitHub profile (`@wangjirong670`).
+If you are a hospital system, medical software vendor, or enterprise that wishes to integrate, embed, or deploy Clinical-OS in proprietary or closed-source commercial products without AGPL-3.0 copyleft obligations, commercial licensing is available directly from the individual copyright holder (`wangjirong670`).
+
+- **Direct commercial & collaboration inquiries**: [`wangjirong670@gmail.com`](mailto:wangjirong670@gmail.com)
+- **Public discussions**: [GitHub Discussions](https://github.com/wangjirong670/Clinical-OS/discussions) or repository issues
 
 See [`CONTRIBUTING.md`](CONTRIBUTING.md) for Contributor License Terms required for pull requests.
 
@@ -287,7 +290,7 @@ If you reference Clinical-OS or its architectural invariants in academic work or
   author  = {wangjirong670},
   title   = {Clinical-OS: An AI-Native Clinical Operating System},
   year    = {2026},
-  version = {1.0.0},
+  version = {1.2.0},
   doi     = {10.5281/zenodo.25309305},
   url     = {https://github.com/wangjirong670/Clinical-OS}
 }

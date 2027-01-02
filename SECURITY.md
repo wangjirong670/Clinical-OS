@@ -4,10 +4,10 @@
 
 | Version | Supported |
 |---|---|
-| `1.0.x` | Yes |
-| `< 1.0.0` | No |
+| `1.2.x` | Yes |
+| `< 1.2.0` | No |
 
-> **Upstream Kernel Scope**: Clinical-OS `v1.0.x` embeds the pure-Rust [**`LuoYin`**](https://github.com/wangjirong670/LuoYin) kernel (`v0.1.1+`). Security issues affecting core ledger isolation, verification gates, or runtime sandboxing may be reported privately here or via the upstream `LuoYin` repository; we coordinate fixes across both repositories.
+> **Upstream Kernel Scope**: Clinical-OS `v1.2.x` embeds the pure-Rust [**`LuoYin`**](https://github.com/wangjirong670/LuoYin) kernel (`v0.1.2+`). Security issues affecting core ledger isolation, verification gates, or runtime sandboxing may be reported privately here or via the upstream [`LuoYin`](https://github.com/wangjirong670/LuoYin/security/advisories/new) repository; we coordinate fixes across both repositories.
 
 ## Critical Invariant Scope
 
@@ -24,6 +24,8 @@ We treat any vulnerability that compromises Clinical-OS's core safety boundaries
 
 Instead, please report privately via **GitHub Private Vulnerability Reporting** under the repository's **Security -> Advisories -> Report a vulnerability** tab:
 https://github.com/wangjirong670/Clinical-OS/security/advisories/new
+
+If you cannot use GitHub Private Vulnerability Reporting, you may also send a private report directly to **`wangjirong670@gmail.com`** with `[SECURITY] Clinical-OS` in the subject line.
 
 ### Response Commitment
 - **Initial acknowledgement**: Within **72 hours** of receiving a report.

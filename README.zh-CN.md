@@ -272,7 +272,10 @@ Copyright (C) 2026 **wangjirong670**。
 - **受 AGPL-3.0 约束**：对 Clinical-OS 或所嵌入 `LuoYin` Rust 运行时本身的任何修改、链接集成或闭源套壳 SaaS 部署。
 
 ### 3. 商业双许可（Commercial Dual Licensing）
-如果医院、医疗软件厂商或企业希望在闭源商业产品或专有平台中集成、分发或托管 Clinical-OS 而免除 AGPL-3.0 开源义务，可向个人版权持有人（`wangjirong670`）申请商业授权。商业授权咨询请前往 [GitHub Discussions](https://github.com/wangjirong670/Clinical-OS/discussions) 发起主题、提交仓库 Issue，或通过维护者 GitHub 主页（`@wangjirong670`）联系。
+如果医院、医疗软件厂商或企业希望在闭源商业产品或专有平台中集成、分发或托管 Clinical-OS 而免除 AGPL-3.0 开源义务，可直接向个人版权持有人（`wangjirong670`）申请**商业授权（Commercial License）**。
+
+- **商业授权与合作直达邮箱**：[`wangjirong670@gmail.com`](mailto:wangjirong670@gmail.com)
+- **公开交流**：[GitHub Discussions](https://github.com/wangjirong670/Clinical-OS/discussions) 或仓库 Issue
 
 向核心仓库提交 PR 前请先阅读 [`CONTRIBUTING.md`](CONTRIBUTING.md) 中的贡献者双许可归属声明。
 
@@ -287,7 +290,7 @@ Copyright (C) 2026 **wangjirong670**。
   author  = {wangjirong670},
   title   = {Clinical-OS: An AI-Native Clinical Operating System},
   year    = {2026},
-  version = {1.0.0},
+  version = {1.2.0},
   doi     = {10.5281/zenodo.25309305},
   url     = {https://github.com/wangjirong670/Clinical-OS}
 }

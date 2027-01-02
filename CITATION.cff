@@ -5,6 +5,7 @@ type: software
 authors:
   - family-names: "wangjirong670"
     alias: "wangjirong670"
+    email: "wangjirong670@gmail.com"
 repository-code: "https://github.com/wangjirong670/Clinical-OS"
 url: "https://github.com/wangjirong670/Clinical-OS"
 abstract: "Reference Clinical Distribution #0 built on the pure-Rust LuoYin deterministic fact-ledger and thin cognitive kernel (gix), adding cross-specialty clinical dose/unit verification, clinical audit gate policies, read-only diagnostics, and a human confirm-and-record boundary with accounting trichotomy."

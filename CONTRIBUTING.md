@@ -14,7 +14,7 @@ All core changes are evaluated against three non-negotiable filters:
 
 Copyright (C) 2026 wangjirong670.
 
-The Clinical-OS core repository is licensed under the **GNU Affero General Public License v3.0 only (`AGPL-3.0-only`)**, while the copyright holder reserves the right to offer commercial dual licenses for enterprise, hospital, and proprietary integrations.
+The Clinical-OS core repository is licensed under the **GNU Affero General Public License v3.0 only (`AGPL-3.0-only`)**, while the copyright holder reserves the right to offer commercial dual licenses for enterprise, hospital, and proprietary integrations (contact: `wangjirong670@gmail.com`).
 
 To preserve dual-licensing capability across the core runtime:
 
